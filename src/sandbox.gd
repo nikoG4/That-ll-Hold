@@ -1,7 +1,7 @@
 extends Node3D
 
 const RepairModel = preload("res://src/repair_model.gd")
-var model = RepairModel.new()
+var model: RepairModel = RepairModel.new()
 var packed: Array[String] = []
 var started := false
 var driving := false
@@ -40,7 +40,7 @@ func _ready() -> void:
 	static_box(Vector3(0,-0.5,0), Vector3(90,1,90), Color("#77916a"))
 	static_box(Vector3(0,0.025,0), Vector3(12,0.05,84), Color("#727477"))
 	for i in range(8):
-		static_box(Vector3(0,0.08,-34+i*9),Vector3(0.3,0.15,2.4),Color("#e4cb83"))
+		mesh_box(self,Vector3(0,0.056,-34+i*9),Vector3(0.3,0.012,2.4),Color("#e4cb83"))
 	for i in range(4):
 		static_box(Vector3(-12,1.5,-18+i*12), Vector3(6,3,6), Color("#c7ab86"))
 		static_box(Vector3(12,1.5,-18+i*12), Vector3(6,3,6), Color("#a5b6a8"))
@@ -179,7 +179,6 @@ func toggle_drive() -> void:
 		var side := car.global_transform.basis.x * 2.0
 		player.global_position = car.global_position + side + Vector3(0,0.2,0)
 		player.velocity = Vector3.ZERO
-		player.set_physics_process(true)
 		player.get_child(0).set_deferred("disabled", false)
 		driving = false
 		speed = 0.0
@@ -218,7 +217,7 @@ func _physics_process(delta: float) -> void:
 		if driving:
 			var throttle := float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S))
 			var steering := float(Input.is_physical_key_pressed(KEY_A)) - float(Input.is_physical_key_pressed(KEY_D))
-			var target := throttle * 13.0 * model.speed_factor()
+			var target: float = throttle * 13.0 * model.speed_factor()
 			if throttle < 0:
 				target *= 0.45
 			speed = move_toward(speed,target,delta*7.0)

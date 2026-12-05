@@ -1,0 +1,289 @@
+extends Node3D
+
+const RepairModel = preload("res://src/repair_model.gd")
+var model = RepairModel.new()
+var packed: Array[String] = []
+var started := false
+var driving := false
+var selected := 0
+var player: CharacterBody3D
+var car: CharacterBody3D
+var camera: Camera3D
+var hud: Label
+var notice := "Elige tres objetos."
+var speed := 0.0
+var yaw := 0.0
+var pitch := 0.0
+var distance_since_fault := 0.0
+var next_fault := 0
+var modules: Dictionary = {}
+var wheels: Array[MeshInstance3D] = []
+var dirty_bumper: MeshInstance3D
+var belt_mesh: MeshInstance3D
+var radiator_mesh: MeshInstance3D
+var timer := 0.0
+
+func _ready() -> void:
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55, -30, 0)
+	sun.shadow_enabled = true
+	add_child(sun)
+	var world := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("#96cbe3")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#e4e7eb")
+	env.ambient_light_energy = 0.8
+	world.environment = env
+	add_child(world)
+	static_box(Vector3(0,-0.5,0), Vector3(90,1,90), Color("#77916a"))
+	static_box(Vector3(0,0.025,0), Vector3(12,0.05,84), Color("#727477"))
+	for i in range(8):
+		static_box(Vector3(0,0.08,-34+i*9),Vector3(0.3,0.15,2.4),Color("#e4cb83"))
+	for i in range(4):
+		static_box(Vector3(-12,1.5,-18+i*12), Vector3(6,3,6), Color("#c7ab86"))
+		static_box(Vector3(12,1.5,-18+i*12), Vector3(6,3,6), Color("#a5b6a8"))
+	for x in [-44,44]:
+		static_box(Vector3(x,1,0), Vector3(1,2,90), Color("#60735b"))
+	for z in [-44,44]:
+		static_box(Vector3(0,1,z), Vector3(90,2,1), Color("#60735b"))
+	make_car()
+	player = CharacterBody3D.new()
+	add_child(player)
+	player.position = Vector3(3,0.1,2)
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.35
+	capsule.height = 1.7
+	var collider := CollisionShape3D.new()
+	collider.shape = capsule
+	collider.position.y = 0.85
+	player.add_child(collider)
+	camera = Camera3D.new()
+	add_child(camera)
+	camera.current = true
+	camera.fov = 85.0
+	var canvas := CanvasLayer.new()
+	add_child(canvas)
+	hud = Label.new()
+	hud.position = Vector2(16,16)
+	hud.add_theme_font_size_override("font_size", 20)
+	hud.add_theme_color_override("font_outline_color", Color.BLACK)
+	hud.add_theme_constant_override("outline_size", 6)
+	canvas.add_child(hud)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	update_camera()
+	update_hud()
+
+func mesh_box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	node.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	node.material_override = material
+	parent.add_child(node)
+	node.position = pos
+	return node
+
+func static_box(pos: Vector3, size: Vector3, color: Color) -> void:
+	var body := StaticBody3D.new()
+	add_child(body)
+	body.position = pos
+	mesh_box(body, Vector3.ZERO, size, color)
+	var shape := BoxShape3D.new()
+	shape.size = size
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	body.add_child(collider)
+
+func make_car() -> void:
+	car = CharacterBody3D.new()
+	add_child(car)
+	car.position = Vector3(0,0.12,3)
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.9,1.4,3.8)
+	var col := CollisionShape3D.new()
+	col.shape = shape
+	col.position.y = 0.72
+	car.add_child(col)
+	mesh_box(car,Vector3(0,0.6,0),Vector3(1.8,0.55,3.7),Color("#99984e"))
+	mesh_box(car,Vector3(0,1.23,0.1),Vector3(1.6,0.85,1.5),Color("#789f9f"))
+	mesh_box(car,Vector3(0,1.72,0.1),Vector3(1.75,0.12,1.6),Color("#ad9b5e"))
+	mesh_box(car,Vector3(0,0.95,1.2),Vector3(1.6,0.15,1.0),Color("#b1a063"))
+	dirty_bumper = mesh_box(car,Vector3(0,0.42,1.95),Vector3(1.85,0.19,0.23),Color("#77706a"))
+	belt_mesh = mesh_box(car,Vector3(-0.55,0.99,-1.3),Vector3(0.3,0.2,0.35),Color("#39352f"))
+	radiator_mesh = mesh_box(car,Vector3(0,0.85,-1.75),Vector3(1.0,0.5,0.17),Color("#7e8c8c"))
+	for x in [-0.98,0.98]:
+		for z in [-1.17,1.17]:
+			var wheel := MeshInstance3D.new()
+			var cylinder := CylinderMesh.new()
+			cylinder.top_radius = 0.43
+			cylinder.bottom_radius = 0.43
+			cylinder.height = 0.25
+			wheel.mesh = cylinder
+			var material := StandardMaterial3D.new()
+			material.albedo_color = Color("#333638")
+			wheel.material_override = material
+			car.add_child(wheel)
+			wheel.position = Vector3(x,0.43,z)
+			wheel.rotation.z = PI/2
+			wheels.append(wheel)
+	modules = {"belt":Vector3(-0.55,1,-1.3),"radiator":Vector3(0,0.85,-1.8),"bumper":Vector3(0,0.42,1.95),"wheel":Vector3(-0.98,0.43,-1.17)}
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		yaw -= event.relative.x * 0.0025
+		pitch = clampf(pitch - event.relative.y * 0.0025,-1.1,1.1)
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if event.keycode == KEY_ESCAPE:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else Input.MOUSE_MODE_CAPTURED
+		return
+	if event.keycode == KEY_BACKSPACE:
+		get_tree().reload_current_scene()
+		return
+	if event.keycode >= KEY_1 and event.keycode <= KEY_5:
+		selected = event.keycode - KEY_1
+		var item: String = model.ITEMS[selected]
+		if not started:
+			if item in packed:
+				packed.erase(item)
+			elif packed.size() < 3:
+				packed.append(item)
+		return
+	if not started:
+		if event.keycode == KEY_ENTER and packed.size() == 3:
+			started = true
+			model.start(packed)
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			notice = "Acercate al coche y pulsa E."
+		return
+	match event.keycode:
+		KEY_E:
+			toggle_drive()
+		KEY_F:
+			if driving:
+				create_fault()
+		KEY_R:
+			if not driving:
+				var target := nearest_module()
+				if target != "":
+					notice = model.repair(target, model.ITEMS[selected])
+				else:
+					notice = "Acercate al componente averiado."
+
+func toggle_drive() -> void:
+	if driving:
+		var side := car.global_transform.basis.x * 2.0
+		player.global_position = car.global_position + side + Vector3(0,0.2,0)
+		player.velocity = Vector3.ZERO
+		player.set_physics_process(true)
+		player.get_child(0).set_deferred("disabled", false)
+		driving = false
+		speed = 0.0
+		yaw = car.rotation.y
+	else:
+		if player.global_position.distance_to(car.global_position) > 3.2:
+			notice = "Acercate a la carcacha."
+			return
+		player.get_child(0).set_deferred("disabled", true)
+		driving = true
+		yaw = 0.0
+	pitch = 0.0
+
+func create_fault() -> void:
+	var module: String = model.MODULES[next_fault % model.MODULES.size()]
+	next_fault += 1
+	model.damage(module)
+	notice = "Averia: %s!" % model.MODULE_NAMES[module]
+
+func nearest_module() -> String:
+	var best := ""
+	var best_distance := 2.8
+	for module in modules:
+		if not model.active(module):
+			continue
+		var point: Vector3 = car.to_global(modules[module])
+		var distance := point.distance_to(player.global_position + Vector3(0,0.8,0))
+		if distance < best_distance:
+			best_distance = distance
+			best = module
+	return best
+
+func _physics_process(delta: float) -> void:
+	if started:
+		model.tick(delta)
+		if driving:
+			var throttle := float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S))
+			var steering := float(Input.is_physical_key_pressed(KEY_A)) - float(Input.is_physical_key_pressed(KEY_D))
+			var target := throttle * 13.0 * model.speed_factor()
+			if throttle < 0:
+				target *= 0.45
+			speed = move_toward(speed,target,delta*7.0)
+			if Input.is_physical_key_pressed(KEY_SPACE):
+				speed = move_toward(speed,0.0,delta*24.0)
+			car.rotation.y += steering * delta * 1.6 * clampf(absf(speed)/3.0,0,1) * signf(speed)
+			if model.active("wheel"):
+				car.rotation.y += sin(timer*6.0)*delta*0.15
+			var forward := -car.global_transform.basis.z
+			car.velocity = forward*speed + Vector3(0,car.velocity.y-18.0*delta,0)
+			car.move_and_slide()
+			if car.is_on_wall() and absf(speed) > 3.0:
+				create_fault()
+				speed *= 0.2
+			distance_since_fault += absf(speed)*delta
+			if distance_since_fault >= 100.0:
+				distance_since_fault = 0.0
+				create_fault()
+		else:
+			var x := float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
+			var z := float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
+			var direction := Vector3(x,0,z).normalized().rotated(Vector3.UP,yaw)
+			player.velocity.x = direction.x*5.0
+			player.velocity.z = direction.z*5.0
+			player.velocity.y -= 18.0*delta
+			player.move_and_slide()
+			car.velocity = Vector3(0,car.velocity.y-18.0*delta,0)
+			car.move_and_slide()
+	timer += delta
+	dirty_bumper.rotation.z = sin(timer*8.0)*0.2 if model.active("bumper") else 0.0
+	wheels[0].rotation.x = sin(timer*12.0)*0.15 if model.active("wheel") else 0.0
+	belt_mesh.visible = not model.active("belt") or int(timer*6.0)%2 == 0
+	radiator_mesh.rotation.x = 0.25 if model.active("radiator") else 0.0
+	update_camera()
+	update_hud()
+
+func update_camera() -> void:
+	if driving:
+		camera.global_position = car.to_global(Vector3(0.0,1.85,-0.2))
+		camera.rotation = Vector3(pitch,car.rotation.y+yaw,0)
+	else:
+		camera.global_position = player.global_position + Vector3(0,1.6,0)
+		camera.rotation = Vector3(pitch,yaw,0)
+
+func update_hud() -> void:
+	var lines: Array[String] = ["THAT'LL HOLD!  |  Garage M0"]
+	if not started:
+		lines.append("Elige 3 objetos con 1-5; Enter para comenzar.")
+		for i in range(model.ITEMS.size()):
+			var item: String = model.ITEMS[i]
+			lines.append("%d. %s %s" % [i+1,model.NAMES[item],"[OK]" if item in packed else ""])
+	else:
+		lines.append("WASD / raton | E entrar/salir | R reparar | F averia (conduciendo) | Espacio frenar")
+		lines.append("Velocidad: %d km/h" % int(absf(speed)*3.6))
+		for i in range(model.ITEMS.size()):
+			var item: String = model.ITEMS[i]
+			lines.append("%s%d %s x%d" % ["> " if i == selected else "  ",i+1,model.NAMES[item],model.inventory.get(item,0)])
+		for module in model.MODULES:
+			if model.active(module):
+				lines.append("ROTO: "+model.MODULE_NAMES[module])
+			elif model.patches.has(module):
+				lines.append("REMENDADO: %s (%ds)" % [model.MODULE_NAMES[module],int(ceil(model.patches[module]))])
+		var target := nearest_module() if not driving else ""
+		if target != "":
+			lines.append("R: intentar reparar "+model.MODULE_NAMES[target])
+	lines.append(notice)
+	lines.append("Esc: cursor | Backspace: reiniciar")
+	hud.text = "\n".join(lines)

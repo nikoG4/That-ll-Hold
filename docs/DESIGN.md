@@ -1,0 +1,19 @@
+# Design / technical milestones
+
+## Core loop
+Draft a limited kit of absurd supplies; collect deliveries; drive a deteriorating shared car; diagnose, improvise, cooperate or negotiate with rival squads; earn profit. No realistic repair simulation.
+
+## M0: Offline sandbox
+Procedural test town; arcade chassis; on-foot/driver switching; four fault modules; finite supply draft; temporary repairs and failed combinations. Physical pieces and real interactions are next, not represented as completed.
+
+## M1: Physical interaction
+Grabbable objects, hood latch, wheel and bumper attachment states, visible patch props, cargo, tool belt. Interaction requests carry stable object IDs. Use arcade forces rather than requiring exact real-world procedures.
+
+## M2: Networking
+Host authoritative simulation (initial LAN/ENet prototype); server owns vehicle, inventory, cargo, repairs, timers and scores. Clients send intentions; replicate snapshots and discrete attachment events. Use stable entity IDs and avoid independent rigid-body simulation as an authoritative source. Validate 2 peers before 8. Steam lobby/relay is a separate later integration.
+
+## M3: Competitive loop
+Two squads, shared map, delivery pickup/dropoff, limited shared resources, profit scoreboard, playtest. Target 2–4 players per squad; no claim that 8-player networking is validated yet.
+
+## Art direction
+Low-poly stylized, readable damaged modules, exaggerated sound and visible improvised fixes. Placeholder geometry until the interaction loop works.

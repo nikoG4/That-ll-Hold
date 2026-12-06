@@ -426,7 +426,7 @@ func release_supply(throw_it: bool) -> void:
 	body.angular_velocity = Vector3.ZERO
 
 func cargo_position(slot: int) -> Vector3:
-	return Vector3(-0.48 + float(slot % 3)*0.48, 1.14 + float(slot / 6)*0.19, 0.91 + float((slot % 6) / 3)*0.36)
+	return Vector3(-0.48 + float(slot % 3)*0.48, 1.14 + floorf(float(slot) / 6.0)*0.19, 0.91 + floorf(float(slot % 6) / 3.0)*0.36)
 
 func near_cargo() -> bool:
 	return player.global_position.distance_to(car.to_global(Vector3(0,0,1.9))) < 2.7
@@ -452,7 +452,7 @@ func store_held() -> void:
 	notice = "Caja llena."
 
 func detach_part(module: String) -> void:
-	if detached.has(module):
+	if detached.has(module) or module not in ["wheel", "bumper"]:
 		return
 	var source: MeshInstance3D = wheels[0] if module == "wheel" else dirty_bumper
 	var part := RigidBody3D.new()

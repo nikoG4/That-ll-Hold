@@ -22,3 +22,6 @@ Cargo: supplies start secured in the rear bed; Q retrieves a nearby supply (aim 
 
 ## LAN lobby prototype
 Open lobby.tscn in Godot and press F6. Host LAN or join the host IP (UDP 24560); toggle ready and claim/release your squad's driver seat. Offline garage remains the default F5 scene. This is a lobby only, not replicated gameplay. Two-peer transport loopback passed CI at checkpoint d9f1bbe.
+
+## LAN driving test (experimental)
+Host/join in lobby.tscn, claim your squad's driver seat, then press Enter driving test. WASD drives the assigned car, Esc returns to the lobby. Non-drivers ride as passengers. Both car transforms are host-authoritative; collisions, walking and repairs are not yet networked. The offline garage is still the default scene. CI on main attempts a Windows x64 artifact after checks pass; download ThatllHold-Windows-x64 from a successful Actions run, extract it and launch Start-LAN.bat for LAN mode or ThatllHold.exe for offline mode. Windows export/runtime not yet verified.

@@ -110,6 +110,25 @@ jobs:
             ~/.local/share/godot/app_userdata/**/lan-diagnostics/*.zip
             /tmp/lan-processes.log
           if-no-files-found: ignore
+      - name: Test combined diagnostic launcher and four independent players
+        id: full_suite
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p /tmp/thatllhold-suite
+          timeout 240s xvfb-run -a -s "-screen 0 1600x1000x24" env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.3-stable_linux.x86_64 --audio-driver Dummy --path . res://full_diagnostic.tscn -- --suite-output /tmp/thatllhold-suite/run 2>&1 | tee /tmp/full-suite.log
+          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:|FAIL ' /tmp/full-suite.log; then exit 1; fi
+          python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["failures"]==0 and len(d["suites"])==3; assert len(d["suites"][2]["report"]["workers"])==4 and all(w["video_frames"]>0 for w in d["suites"][2]["report"]["workers"])' /tmp/thatllhold-suite/run/summary.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Full-Diagnostic-Report
+          path: |
+            /tmp/thatllhold-suite/run.zip
+            /tmp/full-suite.log
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Install Windows export template
         if: github.event_name != 'pull_request'
         run: |
@@ -165,6 +184,22 @@ jobs:
           path: build/lan-diagnostics/
           if-no-files-found: error
           retention-days: 7
+      - name: Export combined Windows diagnostics
+        if: github.event_name != 'pull_request'
+        run: |
+          set -o pipefail
+          mkdir -p build/full-diagnostics
+          Godot_v4.3-stable_linux.x86_64 --headless --path . --export-release "Windows Full Diagnostics" build/full-diagnostics/ThatllHold-Full-Test.exe 2>&1 | tee /tmp/full-export.log
+          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/full-export.log; then exit 1; fi
+          test -s build/full-diagnostics/ThatllHold-Full-Test.exe
+          cp assets/cc0/SOURCES.txt assets/cc0/REVISION.txt build/full-diagnostics/
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: ThatllHold-Full-Test-Windows-x64
+          path: build/full-diagnostics/
+          if-no-files-found: error
+          retention-days: 7
       - name: Preserve diagnostic failure status after publishing
-        if: always() && (steps.diagnostic.outcome == 'failure' || steps.lan_processes.outcome == 'failure')
+        if: always() && (steps.diagnostic.outcome == 'failure' || steps.lan_processes.outcome == 'failure' || steps.full_suite.outcome == 'failure')
         run: exit 1

@@ -45,6 +45,7 @@ const SUPPLY_COLORS = {"wire": "#9da5ad", "soap": "#e3a5bd", "gum": "#e76b86", "
 
 func _ready() -> void:
 	if OS.has_feature("lan_diagnostic"):
+		set_physics_process(false)
 		get_tree().call_deferred("change_scene_to_file","res://lan_diagnostic.tscn")
 		return
 	var sun := DirectionalLight3D.new()
@@ -150,7 +151,7 @@ func make_test_course() -> void:
 	if not PrototypeAssets.mount(parked,"vehicle",Vector3(0,0.9,0),Vector3(2,1.8,4)):
 		mesh_box(parked,Vector3(0,0.9,0),Vector3(2,1.8,4),Color("#698d9c"))
 	var parked_collision := static_box(Vector3(35,0.9,12),Vector3(2,1.8,4),Color.BLACK)
-	parked_collision.get_child(0).hide()
+	(parked_collision.get_child(0) as MeshInstance3D).hide()
 
 func make_car() -> void:
 	car = CharacterBody3D.new()

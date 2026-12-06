@@ -26,3 +26,10 @@
 ## Round 4 — restore missing project files
 - Inspected b36bb07: six unchanged files were deleted by a tree replacement, including project.godot, main scene and CI. No push workflow run exists for that SHA.
 - Restored exact blobs from validated 071ac1d while preserving round 3 sandbox and documentation. New CI pending. Next: verify restored tree and add integration tests; networking remains pending.
+
+## Round 5 — integration coverage
+- Restored checkpoint 70eb978: Actions run 47605891286 completed successfully (import, repair model, scene smoke).
+- 71295a4: explicit cargo grid indexing; reject unsupported detach requests.
+- 567f33c: actual scene integration test for nine unique supplies/slots, storage, wheel detachment idempotence, proximity recovery, remaining fault and hood gating.
+- a47886a: integration test wired into CI using Xvfb/software OpenGL. New checks pending; no manual gameplay or networking validation yet.
+- Next: inspect latest CI, correct integration failures, then implement authoritative LAN session state and tests. Use contents API for changes to avoid deleting unchanged files.

@@ -1,12 +1,13 @@
 extends Control
 const Transport = preload("res://src/net/lan_session.gd")
 const World = preload("res://src/net/lan_world.gd")
+const Impairment = preload("res://src/diagnostics/udp_impairment.gd")
 const Recorder = preload("res://src/diagnostics/mjpeg_writer.gd")
 var folder := ""
 var slot := -1
 var player_count := 4
 var stress := false
-var proxy: Node
+var proxy: Impairment
 var session: Transport
 var view: World
 var recorder := Recorder.new()
@@ -19,6 +20,7 @@ var pids: Array[int] = []
 var status: Label
 var port := 24620
 var timeout_seconds := 20.0
+var network_stats: Dictionary = {}
 
 func _ready() -> void:
 	status = Label.new()
@@ -175,6 +177,15 @@ func worker() -> void:
 			save("port.json",{"port":port})
 	else:
 		port = read("port.json").get("port",24620)
+		if stress and slot==1:
+			proxy = Impairment.new()
+			add_child(proxy)
+			var relay_port := proxy.start(port)
+			check("UDP relay starts",relay_port>0)
+			if relay_port<=0:
+				finish_worker()
+				return
+			port = relay_port
 		error = session.join_host("127.0.0.1",port)
 	check("network initialization",error==OK)
 	if error!=OK:
@@ -213,6 +224,9 @@ func worker() -> void:
 	await drive_for(2.0,0.0,0.0,"brake")
 	check("car stops",await wait_for(func(): return absf(team_car(team).get("speed",99.0))<1.0))
 	check("stop barrier",await phase("stopped"))
+	if stress:
+		await network_endurance()
+		check("network endurance barrier",await phase("endurance_done"))
 	if slot>=2:
 		session.seat_local(team,-1)
 		check("passenger exits",await wait_for(func(): return local_avatar().get("seat",0)==-1))
@@ -253,6 +267,42 @@ func worker() -> void:
 	sample("final")
 	finish_worker()
 
+func network_endurance() -> void:
+	var team := slot%2
+	var seat := int(slot/2)
+	var initial: Vector3 = team_car(team).get("position",Vector3.ZERO)
+	if proxy!=null:
+		proxy.configure(60,10)
+	check("impairment start barrier",await phase("impairment_start"))
+	var valid := true
+	var moved := false
+	for i in range(12):
+		if i==6 and proxy!=null:
+			proxy.configure(125,10)
+		await drive_for(2.0,-0.6 if i%2==0 else 0.35,0.0,"network_stress_%d"%i)
+		var car := team_car(team)
+		var position: Vector3 = car.get("position",Vector3.ZERO)
+		valid = valid and position.is_finite() and is_finite(float(car.get("speed",NAN))) and session.latest_avatars.size()==player_count and local_avatar().get("seat",-1)==seat
+		moved = moved or position.distance_to(initial)>1.0
+	check("24s under impaired link keeps finite state and seats",valid)
+	check("car moves during stress",moved)
+	# Let driver commands expire rather than transmit brake messages.
+	await drive_for(1.5,0.6,0.0,"before_blackout")
+	var end := Time.get_ticks_msec()+2500
+	while Time.get_ticks_msec()<end:
+		sample("no_driver_commands")
+		await get_tree().create_timer(0.1).timeout
+	check("car stops when driver input expires",absf(float(team_car(team).get("speed",99.0)))<0.5)
+	await drive_for(1.2,-0.5,0.0,"recovery")
+	check("driver recovers after blackout",float(team_car(team).get("speed",0.0)) < -0.5)
+	await drive_for(2.0,0.0,0.0,"stress_stop")
+	if proxy!=null:
+		network_stats = proxy.stats()
+		check("UDP loss actually exercised",network_stats.dropped[0]>0 and network_stats.dropped[1]>0)
+		check("UDP relay forwards both directions",network_stats.forwarded[0]>0 and network_stats.forwarded[1]>0 and network_stats.send_errors==0)
+		proxy.configure(0,0)
+	check("stopped after stress",await wait_for(func(): return absf(float(team_car(team).get("speed",99.0)))<1.0))
+
 func _process(delta: float) -> void:
 	if not recording:
 		return
@@ -266,7 +316,7 @@ func finish_worker() -> void:
 		recording=false
 		frames=recorder.finish()
 		check("video frames captured",frames>0)
-	save("worker%d.json"%slot,{"slot":slot,"pid":OS.get_process_id(),"failures":failures(),"checks":checks,"samples":samples,"video_frames":frames})
+	save("worker%d.json"%slot,{"slot":slot,"pid":OS.get_process_id(),"failures":failures(),"checks":checks,"samples":samples,"video_frames":frames,"network":network_stats})
 	if session!=null:
 		if slot==0:
 			await get_tree().create_timer(0.7).timeout

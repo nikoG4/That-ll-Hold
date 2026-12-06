@@ -13,6 +13,7 @@ var latest_avatars: Dictionary = {}
 signal avatars_changed(value: Dictionary)
 var latest_cars: Dictionary = {}
 var broadcast_elapsed := 0.0
+var diagnostics_quiesced := false
 signal cars_changed(cars: Dictionary)
 
 func _ready() -> void:
@@ -54,6 +55,7 @@ func stop() -> void:
 	latest_avatars = {}
 	latest_cars = {}
 	broadcast_elapsed = 0.0
+	diagnostics_quiesced = false
 	latest = {}
 
 func _connected() -> void:
@@ -77,7 +79,7 @@ func _peer_left(peer: int) -> void:
 func _publish() -> void:
 	latest = state.snapshot()
 	snapshot_changed.emit(latest.duplicate(true))
-	if multiplayer.has_multiplayer_peer():
+	if multiplayer.has_multiplayer_peer() and not diagnostics_quiesced:
 		receive_snapshot.rpc(latest)
 
 @rpc("authority", "call_remote", "reliable")
@@ -124,7 +126,7 @@ func _driver_intent(peer: int, team: int, claim: bool) -> void:
 			_publish()
 
 func _physics_process(delta: float) -> void:
-	if not multiplayer.has_multiplayer_peer() or not multiplayer.is_server() or not state.players.has(1):
+	if diagnostics_quiesced or not multiplayer.has_multiplayer_peer() or not multiplayer.is_server() or not state.players.has(1):
 		return
 	drive.tick(delta,state.drivers)
 	avatars.tick(delta,drive.cars)

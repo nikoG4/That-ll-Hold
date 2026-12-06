@@ -11,6 +11,7 @@ var sample_time := 0.0
 var capture_time := 0.0
 var start_position := Vector3.ZERO
 var start_yaw := 0.0
+var repair_issued := false
 var results: Array[Dictionary] = []
 var finished := false
 var capture_enabled := true
@@ -167,12 +168,19 @@ func _physics_process(delta: float) -> void:
 				advance()
 		9:
 			if elapsed >= 0.7:
-				place(Vector3(-0.6,0,-2.6),Vector3(-0.55,1,-1.3))
-				key(KEY_H)
-				check("hood opened",game.hood_open)
-				key(KEY_R)
-				check("soap repairs belt and consumed",game.model.patches.has("belt") and game.model.inventory.get("soap",0)==2 and not is_instance_valid(game.held))
-				advance()
+				if not repair_issued:
+					check("second pickup is soap",is_instance_valid(game.held) and game.held.get_meta("item")=="soap")
+					place(Vector3(-0.6,0,-2.6),Vector3(-0.55,1,-1.3))
+					key(KEY_H)
+					check("hood opened",game.hood_open)
+					repair_issued = true
+					elapsed = 0.0
+				else:
+					print("DIAG repair context: target=",game.nearest_module()," held=",game.held.get_meta("item") if is_instance_valid(game.held) else "none"," faults=",game.model.faults," player=",game.player.global_position," car=",game.car.global_position)
+					key(KEY_R)
+					print("DIAG repair result: ",game.notice," inventory=",game.model.inventory)
+					check("soap repairs belt and consumed",game.model.patches.has("belt") and game.model.inventory.get("soap",0)==2 and not is_instance_valid(game.held))
+					advance()
 		10:
 			if elapsed >= 1.0:
 				check("visible patch and hood animation",game.patch_visuals["belt"].visible and game.hood.rotation.x>0.8)

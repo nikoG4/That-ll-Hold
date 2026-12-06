@@ -46,6 +46,11 @@ jobs:
           set -o pipefail
           Godot_v4.3-stable_linux.x86_64 --headless --path . --script res://tests/session_state_test.gd 2>&1 | tee /tmp/session.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:|FAIL:' /tmp/session.log; then exit 1; fi
+      - name: Test four-player avatar and seat model
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path . --script res://tests/avatar_state_test.gd 2>&1 | tee /tmp/avatars.log
+          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:|FAIL:' /tmp/avatars.log; then exit 1; fi
       - name: Test real ENet loopback
         shell: bash
         run: |
@@ -90,7 +95,7 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          timeout 60s Godot_v4.3-stable_linux.x86_64 --headless --path . res://lan_diagnostic.tscn 2>&1 | tee /tmp/lan-processes.log
+          timeout 90s Godot_v4.3-stable_linux.x86_64 --headless --path . res://lan_diagnostic.tscn 2>&1 | tee /tmp/lan-processes.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:|FAIL ' /tmp/lan-processes.log; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()

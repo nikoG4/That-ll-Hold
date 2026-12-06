@@ -8,6 +8,7 @@ var camera: Camera3D
 var hud: Label
 var canvas: CanvasLayer
 var active := false
+var automated := false
 var send_elapsed := 0.0
 
 func _ready() -> void:
@@ -115,7 +116,7 @@ func _process(delta: float) -> void:
 	send_elapsed += delta
 	if send_elapsed >= 0.05:
 		send_elapsed = 0.0
-		if is_driver:
+		if is_driver and not automated:
 			var throttle := float(Input.is_physical_key_pressed(KEY_W))-float(Input.is_physical_key_pressed(KEY_S))
 			var steer := float(Input.is_physical_key_pressed(KEY_A))-float(Input.is_physical_key_pressed(KEY_D))
 			session.drive_local(throttle,steer)

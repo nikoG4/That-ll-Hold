@@ -6,6 +6,7 @@ var packed: Array[String] = []
 var started := false
 var driving := false
 var selected := 0
+var grab_requested := false
 var player: CharacterBody3D
 var car: CharacterBody3D
 var camera: Camera3D
@@ -27,6 +28,10 @@ var patch_visuals: Dictionary = {}
 var belt_mesh: MeshInstance3D
 var radiator_mesh: MeshInstance3D
 var timer := 0.0
+var supplies: Array[RigidBody3D] = []
+var held: RigidBody3D
+var next_supply_id := 0
+const SUPPLY_COLORS = {"wire": "#9da5ad", "soap": "#e3a5bd", "gum": "#e76b86", "cardboard": "#b58a52", "sock": "#a9d1e4"}
 
 func _ready() -> void:
 	var sun := DirectionalLight3D.new()
@@ -177,6 +182,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_ENTER and packed.size() == 3:
 			started = true
 			model.start(packed)
+			spawn_kit()
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			notice = "Acercate al coche y pulsa E."
 		return
@@ -195,11 +201,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_F:
 			if driving:
 				create_fault()
+		KEY_Q:
+			if not driving:
+				grab_requested = true
+		KEY_T:
+			if not driving and is_instance_valid(held):
+				release_supply(true)
 		KEY_R:
 			if not driving:
 				var target := nearest_module()
 				if target != "":
-					notice = model.repair(target, model.ITEMS[selected])
+					if not is_instance_valid(held):
+						notice = "Recoge un objeto fisico con Q."
+					else:
+						var item: String = held.get_meta("item")
+						var before: int = model.inventory.get(item, 0)
+						notice = model.repair(target, item)
+						if int(model.inventory.get(item, 0)) < before:
+							var consumed := held
+							held = null
+							supplies.erase(consumed)
+							consumed.queue_free()
 				else:
 					notice = "Acercate al componente averiado."
 
@@ -215,6 +237,9 @@ func toggle_drive() -> void:
 	else:
 		if player.global_position.distance_to(car.global_position) > 3.2:
 			notice = "Acercate a la carcacha."
+			return
+		if is_instance_valid(held):
+			notice = "Suelta el objeto antes de conducir."
 			return
 		player.get_child(0).set_deferred("disabled", true)
 		driving = true
@@ -244,6 +269,10 @@ func nearest_module() -> String:
 
 func _physics_process(delta: float) -> void:
 	if started:
+		if grab_requested:
+			grab_requested = false
+			if not driving:
+				toggle_grab()
 		model.tick(delta)
 		if driving:
 			var throttle := float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S))
@@ -288,7 +317,70 @@ func _physics_process(delta: float) -> void:
 	belt_mesh.visible = not model.active("belt") or int(timer*6.0)%2 == 0
 	radiator_mesh.rotation.x = 0.25 if model.active("radiator") else 0.0
 	update_camera()
+	if is_instance_valid(held):
+		held.global_position = camera.to_global(Vector3(0.35,-0.25,-0.85))
+		held.global_rotation = camera.global_rotation
 	update_hud()
+
+func spawn_kit() -> void:
+	for item in packed:
+		for i in range(3):
+			var body := RigidBody3D.new()
+			body.name = "Supply_%d" % next_supply_id
+			body.set_meta("supply_id", next_supply_id)
+			body.set_meta("item", item)
+			next_supply_id += 1
+			body.mass = 0.3
+			body.collision_layer = 2
+			body.collision_mask = 3
+			add_child(body)
+			body.global_position = car.to_global(Vector3(2.2+float(i)*0.4,0.5,1.2+float(packed.find(item))*0.45))
+			var size := Vector3(0.24,0.14,0.32)
+			if item == "wire":
+				size = Vector3(0.32,0.12,0.32)
+			elif item == "cardboard":
+				size = Vector3(0.38,0.05,0.30)
+			mesh_box(body,Vector3.ZERO,size,Color(SUPPLY_COLORS[item]))
+			var shape := BoxShape3D.new()
+			shape.size = size
+			var collider := CollisionShape3D.new()
+			collider.shape = shape
+			body.add_child(collider)
+			supplies.append(body)
+
+func aimed_supply() -> RigidBody3D:
+	var from := camera.global_position
+	var to := from - camera.global_transform.basis.z * 2.7
+	var query := PhysicsRayQueryParameters3D.create(from,to,3,[player.get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var body = hit.get("collider")
+	if body is RigidBody3D and body in supplies:
+		return body
+	return null
+
+func toggle_grab() -> void:
+	if is_instance_valid(held):
+		release_supply(false)
+		return
+	var body := aimed_supply()
+	if body == null:
+		notice = "Apunta a un suministro cercano."
+		return
+	held = body
+	held.freeze = true
+	held.collision_layer = 0
+	held.collision_mask = 0
+	notice = "En mano: " + model.NAMES[held.get_meta("item")]
+
+func release_supply(throw_it: bool) -> void:
+	var body := held
+	held = null
+	body.global_position = camera.to_global(Vector3(0,-0.2,-1.1))
+	body.freeze = false
+	body.collision_layer = 2
+	body.collision_mask = 3
+	body.linear_velocity = -camera.global_transform.basis.z * (7.0 if throw_it else 0.8)
+	body.angular_velocity = Vector3.ZERO
 
 func update_camera() -> void:
 	if driving:
@@ -306,8 +398,9 @@ func update_hud() -> void:
 			var item: String = model.ITEMS[i]
 			lines.append("%d. %s %s" % [i+1,model.NAMES[item],"[OK]" if item in packed else ""])
 	else:
-		lines.append("WASD / raton | E entrar/salir | H capo | G puertas | R reparar | F averia (conduciendo) | Espacio frenar")
+		lines.append("WASD / raton | E entrar/salir | H capo | G puertas | Q agarrar/soltar | T lanzar | R reparar | F averia (conduciendo) | Espacio frenar")
 		lines.append("Velocidad: %d km/h" % int(absf(speed)*3.6))
+		lines.append("En mano: "+ (model.NAMES[held.get_meta("item")] if is_instance_valid(held) else "Nada"))
 		for i in range(model.ITEMS.size()):
 			var item: String = model.ITEMS[i]
 			lines.append("%s%d %s x%d" % ["> " if i == selected else "  ",i+1,model.NAMES[item],model.inventory.get(item,0)])

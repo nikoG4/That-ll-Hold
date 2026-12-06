@@ -14,3 +14,6 @@ Godot 4.3+ / GDScript / procedural low-poly placeholder geometry. Open project.g
 Repairs are deliberately fictional arcade rules, not real-world repair advice.
 No multiplayer, orders, physical loose parts, or production art yet.
 See docs/DESIGN.md for the scope and networking plan.
+
+## M1 interaction controls
+H opens hood, G toggles nearby door. Selected kit spawns beside car. Aim at a supply and press Q to pick up/drop, T to throw, R near a fault to use the held object. Engine faults require open hood. Supplies are finite physical objects; no multiplayer yet.

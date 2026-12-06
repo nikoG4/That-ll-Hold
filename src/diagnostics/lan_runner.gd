@@ -69,7 +69,9 @@ func launcher() -> void:
 	status.text = "Starting two separate ENet game processes..."
 	var base := OS.get_executable_path().get_base_dir() if OS.has_feature("lan_diagnostic") else ProjectSettings.globalize_path("user://")
 	var stamp := Time.get_datetime_string_from_system().replace(":","-")+"-"+str(OS.get_process_id())
-	folder = base.path_join("lan-diagnostics").path_join(stamp)
+	var args := OS.get_cmdline_user_args()
+	var output_index := args.find("--lan-output")
+	folder = args[output_index+1] if output_index>=0 and args.size()>output_index+1 else base.path_join("lan-diagnostics").path_join(stamp)
 	if DirAccess.make_dir_recursive_absolute(folder)!=OK:
 		folder = ProjectSettings.globalize_path("user://").path_join("lan-diagnostics").path_join(stamp)
 		if DirAccess.make_dir_recursive_absolute(folder)!=OK:

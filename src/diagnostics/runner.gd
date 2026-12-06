@@ -20,7 +20,10 @@ var frame_count := 0
 var track_setup := false
 var track_collision_start := 0
 var peak_height := 0.0
-var stage_names := ["Kit","Walk","Accelerate","Steer","Brake","Reverse","Exit","Cargo pickup","Store","Hood and repair","Patch visible","Wheel detach","Recover","Throw","Barrier impact","Speed bumps","Finish"]
+var endurance_valid := true
+var endurance_peak_speed := 0.0
+var brake_entry_speed := 0.0
+var stage_names := ["Kit","Walk","Accelerate","Steer","Brake","Reverse","Exit","Cargo pickup","Store","Hood and repair","Patch visible","Wheel detach","Recover","Throw","Barrier impact","Speed bumps","Isolated acceleration","Isolated braking","Door animation","Endurance","Finish"]
 
 func _ready() -> void:
 	game = get_parent()
@@ -131,8 +134,8 @@ func _physics_process(delta: float) -> void:
 	sample_time += delta
 	if sample_time >= 0.25:
 		sample_time = 0.0
-		write_event("sample",{"fps":Engine.get_frames_per_second(),"player":vec(game.player.global_position),"car":vec(game.car.global_position),"camera":vec(game.camera.global_position),"yaw":game.car.rotation.y,"speed":game.speed,"collision_count":game.collision_count,"impact_speed":game.last_impact_speed,"driving":game.driving,"faults":game.model.faults,"patches":game.model.patches,"inventory":game.model.inventory,"cargo":game.cargo_slots.size(),"held":str(game.held.get_meta("item")) if is_instance_valid(game.held) else "","detached":game.detached.keys(),"notice":game.notice})
-	if total > 45:
+		write_event("sample",{"fps":Engine.get_frames_per_second(),"memory_bytes":Performance.get_monitor(Performance.MEMORY_STATIC),"player":vec(game.player.global_position),"car":vec(game.car.global_position),"camera":vec(game.camera.global_position),"yaw":game.car.rotation.y,"speed":game.speed,"collision_count":game.collision_count,"impact_speed":game.last_impact_speed,"driving":game.driving,"faults":game.model.faults,"patches":game.model.patches,"inventory":game.model.inventory,"cargo":game.cargo_slots.size(),"held":str(game.held.get_meta("item")) if is_instance_valid(game.held) else "","detached":game.detached.keys(),"notice":game.notice})
+	if total > 75:
 		check("diagnostic completed within time limit",false)
 		finish()
 		return
@@ -263,7 +266,46 @@ func _physics_process(delta: float) -> void:
 				check("car position finite on bumps",game.car.global_position.is_finite())
 				advance()
 		16:
-			if elapsed >= 0.8:
+			if not track_setup:
+				track_fixture(Vector3(-29,0.15,27))
+				track_setup = true
+			keys([KEY_W])
+			if elapsed>=1.5:
+				brake_entry_speed = absf(game.speed)
+				check("isolated acceleration without collision",brake_entry_speed>5.0 and game.collision_count==track_collision_start)
+				# Preserve the collision baseline for the next stage.
+				advance()
+		17:
+			keys([KEY_SPACE])
+			if elapsed>=0.8:
+				check("brake stops without collision",brake_entry_speed>5.0 and absf(game.speed)<0.5 and game.collision_count==track_collision_start)
+				key(KEY_E)
+				place(Vector3(1.75,0,-0.4),Vector3(0.83,1.18,-0.4))
+				key(KEY_G)
+				check("right door opened by input",game.door_open[1])
+				advance()
+		18:
+			if elapsed>=0.7:
+				check("right door animation completed",absf(game.doors[1].rotation.y)>0.8)
+				key(KEY_G)
+				check("right door closes by input",not game.door_open[1])
+				advance()
+		19:
+			if not track_setup:
+				track_fixture(Vector3(-29,0.15,10))
+				track_setup = true
+			# Alternating drive / reverse avoids running into the map edge.
+			keys([KEY_W] if int(elapsed/2.0)%2==0 else [KEY_S])
+			var p: Vector3 = game.car.global_position
+			endurance_valid = endurance_valid and p.is_finite() and is_finite(game.speed) and absf(p.x)<45.0 and absf(p.z)<45.0
+			endurance_peak_speed = maxf(endurance_peak_speed,absf(game.speed))
+			if elapsed>=20.0:
+				check("20 second endurance finite bounded vehicle",endurance_valid)
+				check("endurance vehicle still moves",endurance_peak_speed>5.0)
+				write_event("endurance",{"duration":elapsed,"peak_speed_mps":endurance_peak_speed,"collisions":game.collision_count-track_collision_start})
+				advance()
+		20:
+			if elapsed>=0.8:
 				finish()
 
 func _process(delta: float) -> void:

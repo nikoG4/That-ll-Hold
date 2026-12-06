@@ -62,3 +62,25 @@ jobs:
           set -o pipefail
           xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.3-stable_linux.x86_64 --audio-driver Dummy --path . res://lobby.tscn --quit-after 120 2>&1 | tee /tmp/lobby.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/lobby.log; then exit 1; fi
+      - name: Install Windows export template
+        if: github.event_name != 'pull_request'
+        run: |
+          curl -fL --retry 3 -o /tmp/templates.tpz https://github.com/godotengine/godot-builds/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
+          unzip -j /tmp/templates.tpz 'templates/windows_release_x86_64.exe' 'templates/version.txt' -d "$HOME/.local/share/godot/export_templates/4.3.stable"
+      - name: Export Windows prototype
+        if: github.event_name != 'pull_request'
+        run: |
+          set -o pipefail
+          mkdir -p build/windows
+          Godot_v4.3-stable_linux.x86_64 --headless --path . --export-release "Windows Desktop" build/windows/ThatllHold.exe 2>&1 | tee /tmp/export.log
+          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/export.log; then exit 1; fi
+          test -s build/windows/ThatllHold.exe
+          printf '@echo off\r\ncd /d "%%~dp0"\r\nThatllHold.exe --scene res://lobby.tscn\r\n' > build/windows/Start-LAN.bat
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: ThatllHold-Windows-x64
+          path: build/windows/
+          if-no-files-found: error
+          retention-days: 7

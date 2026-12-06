@@ -62,6 +62,25 @@ jobs:
           set -o pipefail
           xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.3-stable_linux.x86_64 --audio-driver Dummy --path . res://lobby.tscn --quit-after 120 2>&1 | tee /tmp/lobby.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/lobby.log; then exit 1; fi
+      - name: Run automated diagnostic playthrough
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 120s xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.3-stable_linux.x86_64 --audio-driver Dummy --resolution 960x540 --path . -- --diagnostic 2>&1 | tee /tmp/diagnostic.log
+          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:|FAIL:' /tmp/diagnostic.log; then exit 1; fi
+          report=$(find "$HOME/.local/share/godot/app_userdata" -name summary.json -print -quit)
+          test -n "$report"
+          python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["failures"]==0 and d["video_frames"]>0' "$report"
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,nb_frames,width,height -of json "$(dirname "$report")/gameplay.avi"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Automated-Diagnostic-Report
+          path: |
+            ~/.local/share/godot/app_userdata/**/diagnostics/*.zip
+            /tmp/diagnostic.log
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Install Windows export template
         if: github.event_name != 'pull_request'
         run: |
@@ -82,5 +101,20 @@ jobs:
         with:
           name: ThatllHold-Windows-x64
           path: build/windows/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Export standalone diagnostic executable
+        if: github.event_name != 'pull_request'
+        run: |
+          set -o pipefail
+          mkdir -p build/diagnostics
+          Godot_v4.3-stable_linux.x86_64 --headless --path . --export-release "Windows Diagnostics" build/diagnostics/ThatllHold-Diagnostics.exe 2>&1 | tee /tmp/diagnostic-export.log
+          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/diagnostic-export.log; then exit 1; fi
+          test -s build/diagnostics/ThatllHold-Diagnostics.exe
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: ThatllHold-Diagnostics-Windows-x64
+          path: build/diagnostics/
           if-no-files-found: error
           retention-days: 7

@@ -21,3 +21,5 @@ Low-poly stylized, readable damaged modules, exaggerated sound and visible impro
 M1 first implementation: rigid-body supplies with stable numeric IDs, single held item, ray pickup and consumption tied to repair inventory. Cargo attachment and networking remain pending.
 
 M1 cargo/parts checkpoint: nine fixed cargo slots follow the chassis; loose wheel/bumper rigid bodies spawn on repeated active faults. Recovery requires proximity to both part and mount, then a separate repair. Cargo is secured rather than freely simulated while driving; no networking yet.
+
+M2 first checkpoint: standalone ENet transport and host-only lobby state, balanced squads, ready flags, exclusive driver claims and disconnect cleanup. RPC sender identity comes from Godot, not client payload. No sandbox integration, movement replication or real two-peer test yet.

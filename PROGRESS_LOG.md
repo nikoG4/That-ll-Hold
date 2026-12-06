@@ -22,3 +22,7 @@
 - Round 2 commit 071ac1d: Actions run 47595662603 completed successfully.
 - Added secured rear-bed cargo slots, pickup/store loop, repeated-fault wheel/bumper detachment, loose rigid bodies and proximity-based recovery before patching.
 - New checkpoint CI pending; manual interaction and collision validation pending. Next: add gameplay integration tests and address any CI errors, then authoritative LAN state model. No multiplayer yet.
+
+## Round 4 — restore missing project files
+- Inspected b36bb07: six unchanged files were deleted by a tree replacement, including project.godot, main scene and CI. No push workflow run exists for that SHA.
+- Restored exact blobs from validated 071ac1d while preserving round 3 sandbox and documentation. New CI pending. Next: verify restored tree and add integration tests; networking remains pending.

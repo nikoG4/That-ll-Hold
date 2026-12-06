@@ -170,13 +170,14 @@ func _physics_process(delta: float) -> void:
 			if elapsed >= 0.7:
 				if not repair_issued:
 					check("second pickup is soap",is_instance_valid(game.held) and game.held.get_meta("item")=="soap")
-					place(Vector3(-0.6,0,-2.6),Vector3(-0.55,1,-1.3))
+					place(Vector3(-1.65,0,-1.15),Vector3(-0.55,1,-1.3))
 					key(KEY_H)
 					check("hood opened",game.hood_open)
 					repair_issued = true
 					elapsed = 0.0
 				else:
 					print("DIAG repair context: target=",game.nearest_module()," held=",game.held.get_meta("item") if is_instance_valid(game.held) else "none"," faults=",game.model.faults," player=",game.player.global_position," car=",game.car.global_position)
+					check("belt selected with adjacent faults",game.nearest_module()=="belt")
 					key(KEY_R)
 					print("DIAG repair result: ",game.notice," inventory=",game.model.inventory)
 					check("soap repairs belt and consumed",game.model.patches.has("belt") and game.model.inventory.get("soap",0)==2 and not is_instance_valid(game.held))
@@ -184,8 +185,9 @@ func _physics_process(delta: float) -> void:
 		10:
 			if elapsed >= 1.0:
 				check("visible patch and hood animation",game.patch_visuals["belt"].visible and game.hood.rotation.x>0.8)
+				var was_patched: bool = game.model.patches.has("belt")
 				game.model.tick(15.0)
-				check("temporary patch expires",game.model.active("belt"))
+				check("temporary patch expires",was_patched and game.model.active("belt"))
 				game.model.damage("wheel")
 				game.detach_requested.append("wheel")
 				advance()

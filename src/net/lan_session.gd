@@ -1,5 +1,5 @@
 extends Node
-## Standalone ENet lobby transport; not yet attached to the sandbox.
+## Host-authoritative ENet transport. No peer-to-peer message relay.
 signal snapshot_changed(snapshot: Dictionary)
 signal connection_failed
 const State = preload("res://src/net/session_state.gd")
@@ -17,6 +17,10 @@ var diagnostics_quiesced := false
 signal cars_changed(cars: Dictionary)
 
 func _ready() -> void:
+	# All gameplay traffic is client-to-host or host-to-client. Avoid redundant
+	# SceneMultiplayer peer announcements during simultaneous disconnections.
+	if multiplayer is SceneMultiplayer:
+		(multiplayer as SceneMultiplayer).server_relay = false
 	multiplayer.peer_connected.connect(_peer_joined)
 	multiplayer.peer_disconnected.connect(_peer_left)
 	multiplayer.connected_to_server.connect(_connected)

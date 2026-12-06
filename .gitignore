@@ -3,3 +3,5 @@
 export/
 build/
 *.tmp
+
+assets/cc0/

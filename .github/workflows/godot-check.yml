@@ -57,6 +57,11 @@ jobs:
           set -o pipefail
           timeout 45s Godot_v4.3-stable_linux.x86_64 --headless --path . --script res://tests/lan_loopback_test.gd 2>&1 | tee /tmp/lan.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:|FAIL:' /tmp/lan.log; then exit 1; fi
+      - name: Test real four-peer ENet passenger interactions
+        run: |
+          set -o pipefail
+          timeout 45s Godot_v4.3-stable_linux.x86_64 --headless --path . --script res://tests/lan_four_peer_test.gd 2>&1 | tee /tmp/lan-four.log
+          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:|FAIL:' /tmp/lan-four.log; then exit 1; fi
       - name: Test authoritative driving
         shell: bash
         run: |

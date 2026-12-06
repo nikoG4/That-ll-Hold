@@ -27,7 +27,8 @@ func run() -> void:
 	var suites := [
 		{"name":"garage","scene":"res://main.tscn","flags":["--diagnostic","--diagnostic-output"]},
 		{"name":"lan-two","scene":"res://lan_diagnostic.tscn","flags":["--lan-output"]},
-		{"name":"lan-four","scene":"res://lan_four_diagnostic.tscn","flags":["--four-output"]}
+		{"name":"lan-four","scene":"res://lan_four_diagnostic.tscn","flags":["--four-output"]},
+		{"name":"lan-eight-stress","scene":"res://lan_four_diagnostic.tscn","flags":["--four-output"],"extra":["--players","8","--network-stress"]}
 	]
 	for suite in suites:
 		status.text = "Running diagnostics: "+suite.name+"\nDo not use controls. Reports are saved locally."
@@ -42,10 +43,11 @@ func run() -> void:
 		child_args.append_array(suite.flags)
 		var dest := folder.path_join(suite.name)
 		child_args.append(dest)
+		child_args.append_array(suite.get("extra",[]))
 		if DisplayServer.get_name()=="headless" and suite.name=="garage":
 			child_args.append("--diagnostic-no-video")
 		var pid := OS.create_process(OS.get_executable_path(),child_args)
-		var limit := Time.get_ticks_msec()+180000
+		var limit := Time.get_ticks_msec()+240000
 		while pid>0 and OS.is_process_running(pid) and Time.get_ticks_msec()<limit:
 			await get_tree().create_timer(0.15).timeout
 		var timed_out := pid>0 and OS.is_process_running(pid)

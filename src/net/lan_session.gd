@@ -77,10 +77,10 @@ func ready_local(value: bool) -> void:
 		if state.set_ready(1, value):
 			_publish()
 	else:
-		request_ready.rpc_id(1, value)
+		request_player_ready.rpc_id(1, value)
 
 @rpc("any_peer", "call_remote", "reliable")
-func request_ready(value: bool) -> void:
+func request_player_ready(value: bool) -> void:
 	if multiplayer.is_server() and state.set_ready(multiplayer.get_remote_sender_id(), value):
 		_publish()
 

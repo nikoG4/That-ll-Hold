@@ -56,6 +56,17 @@ func run_test() -> void:
 		check(host.state.drivers[0] == 0, "foreign driver rejected")
 		host.driver_local(0, true)
 		check(await wait_for(func(): return client.latest.drivers[0] == 1), "host driver replicated")
+		var deadline := Time.get_ticks_msec()+3000
+		while Time.get_ticks_msec() < deadline:
+			host.drive_local(1.0,0.0)
+			client.drive_local(1.0,0.0)
+			await create_timer(0.05).timeout
+			if client.latest_cars.size() == 2 and client.latest_cars[0].position.z < 2.0 and client.latest_cars[1].position.z < 2.0:
+				break
+		check(client.latest_cars.size() == 2, "both car snapshots received")
+		if client.latest_cars.size() == 2:
+			check(client.latest_cars[0].position.z < 2.0, "host drives car zero")
+			check(client.latest_cars[1].position.z < 2.0, "client drives car one")
 		client.stop()
 		check(await wait_for(func(): return not host.state.players.has(id)), "disconnect observed")
 		check(host.state.drivers[1] == 0, "disconnect frees seat")

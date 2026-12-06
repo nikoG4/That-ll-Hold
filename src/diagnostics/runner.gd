@@ -1,4 +1,5 @@
 extends Node
+const Matrix = preload("res://src/diagnostics/repair_matrix.gd")
 const Recorder = preload("res://src/diagnostics/mjpeg_writer.gd")
 var game
 var recorder := Recorder.new()
@@ -42,6 +43,8 @@ func _ready() -> void:
 		if not capture_enabled:
 			printerr("FAIL: cannot open video")
 	write_event("start",{"version":"diagnostic-v1","engine":Engine.get_version_info().get("string",""),"os":OS.get_name(),"cpu_threads":OS.get_processor_count(),"gpu":RenderingServer.get_video_adapter_name(),"video":capture_enabled})
+	for result in Matrix.run():
+		check(result["name"],result["pass"])
 	print("Diagnostic output: ",folder)
 
 func write_event(kind: String, details: Dictionary) -> void:

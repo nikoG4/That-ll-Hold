@@ -9,6 +9,7 @@ var checks: Array[Dictionary] = []
 var children_pids: Array[int] = []
 var deadline := 0
 var world_view: World
+var movement_samples: Array[Dictionary] = []
 
 func _ready() -> void:
 	status = Label.new()
@@ -85,7 +86,7 @@ func launcher() -> void:
 		check("client process created",client_pid>0 and client_pid!=host_pid)
 		if client_pid>0:
 			children_pids.append(client_pid)
-		var complete: bool = await until(func(): return not read_json("host.json").is_empty() and not read_json("client.json").is_empty(),22)
+		var complete: bool = await until(func(): return not read_json("host.json").is_empty() and not read_json("client.json").is_empty(),35)
 		check("both processes returned reports",complete)
 	var host_report := read_json("host.json")
 	var client_report := read_json("client.json")
@@ -145,6 +146,18 @@ func worker() -> void:
 	var team := 0 if role=="host" else 1
 	check("assigned squad",session.latest.players[id].team==team)
 	session.ready_local(true)
+	var avatar_ready: bool = await until(func(): return session.latest_avatars.has(id))
+	check("local avatar replicated",avatar_ready)
+	if not avatar_ready:
+		await finish_worker()
+		return
+	var initial: Vector3 = session.latest_avatars[id].position
+	var walk_end := Time.get_ticks_msec()+350
+	while Time.get_ticks_msec()<walk_end:
+		session.walk_local(0.0,-0.5,0.0,false)
+		await get_tree().create_timer(0.05).timeout
+	session.walk_local(0.0,0.0,0.0,false)
+	check("walking changes authoritative position",await until(func(): return session.latest_avatars[id].position.distance_to(initial)>0.25))
 	if role=="client":
 		session.driver_local(0,true)
 	session.driver_local(team,true)
@@ -157,12 +170,18 @@ func worker() -> void:
 		world_view = World.new()
 		world_view.session = session
 		world_view.automated = true
+		world_view.chase = true
+		status.hide()
 		add_child(world_view)
 		world_view.set_active(true)
+	check("driver avatar occupies seat",await until(func(): return session.latest_avatars.get(id,{}).get("seat",-1)==0))
 	var end := Time.get_ticks_msec()+3500
 	while Time.get_ticks_msec()<end:
 		session.drive_local(0.8,0.0)
 		await get_tree().create_timer(0.05).timeout
+		if session.latest_avatars.has(id):
+			var pos: Vector3 = session.latest_avatars[id].position
+			movement_samples.append({"ticks_ms":Time.get_ticks_msec(),"position":[pos.x,pos.y,pos.z],"seat":session.latest_avatars[id].seat})
 	var snapshot: Dictionary = session.latest_cars.duplicate(true)
 	check("both cars replicated",snapshot.size()==2)
 	if snapshot.size()==2:
@@ -172,9 +191,17 @@ func worker() -> void:
 	session.drive_local(0.0,0.0)
 	if role=="client":
 		check("cannot claim foreign driver",session.latest.drivers[0]==1)
+		var stopped: bool = await until(func(): return absf(session.latest_cars[team].speed)<1.0)
+		check("car stops after zero throttle",stopped)
+		session.seat_local(team,-1)
+		check("driver exits to ground",await until(func(): return session.latest_avatars.get(id,{}).get("seat",0)==-1))
+		session.seat_local(team,1)
+		check("passenger seat replicated",await until(func(): return session.latest_avatars.get(id,{}).get("seat",-1)==1))
+		session.seat_local(team,-1)
+		check("passenger exits",await until(func(): return session.latest_avatars.get(id,{}).get("seat",0)==-1))
 		await finish_worker()
 	else:
-		check("client disconnect observed",await until(func(): return session.latest.get("players",{}).size()==1,8))
+		check("client disconnect observed",await until(func(): return session.latest.get("players",{}).size()==1,14))
 		check("disconnected seat released",session.latest.drivers.get(1,-1)==0)
 		await finish_worker()
 
@@ -187,6 +214,6 @@ func finish_worker() -> void:
 		var car: Dictionary = session.latest_cars[team]
 		var pos: Vector3 = car.position
 		cars[str(team)] = {"position":[pos.x,pos.y,pos.z],"speed":car.speed,"yaw":car.yaw}
-	save_json(role+".json",{"pid":OS.get_process_id(),"role":role,"failures":count_failures(),"checks":checks,"cars":cars})
+	save_json(role+".json",{"pid":OS.get_process_id(),"role":role,"failures":count_failures(),"checks":checks,"cars":cars,"movement_samples":movement_samples})
 	session.stop()
 	get_tree().quit(0 if count_failures()==0 else 1)

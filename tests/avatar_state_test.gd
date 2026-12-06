@@ -1,0 +1,40 @@
+extends SceneTree
+const Avatars = preload("res://src/net/avatar_state.gd")
+const Drive = preload("res://src/net/drive_state.gd")
+var failures := 0
+func check(ok: bool, label: String) -> void:
+	if not ok:
+		failures += 1
+		printerr("FAIL: "+label)
+func _initialize() -> void:
+	var a := Avatars.new()
+	var d := Drive.new()
+	for peer in range(1,5):
+		a.join(peer,(peer-1)%2,d.cars)
+	check(a.avatars.size()==4,"four avatars")
+	check(not a.submit(1,NAN,0,0,false),"invalid movement rejected")
+	check(not a.board(1,1,0,d.cars),"rival seat rejected")
+	check(a.board(1,0,0,d.cars),"driver boards")
+	check(a.board(3,0,1,d.cars),"passenger boards")
+	check(not a.submit(3,0,1,0,false),"seated walking rejected")
+	check(a.board(2,1,0,d.cars),"second driver boards")
+	check(not a.board(4,1,0,d.cars),"occupied seat rejected")
+	check(a.board(4,1,2,d.cars),"second passenger boards")
+	var before: Vector3 = a.avatars[3].position
+	d.cars[0].position += Vector3(0,0,-8)
+	a.tick(0.1,d.cars)
+	check(a.avatars[3].position.distance_to(before)>7.9,"passenger follows moving car")
+	check(a.exit_vehicle(3,d.cars),"passenger exits")
+	var start: Vector3 = a.avatars[3].position
+	check(a.submit(3,0,-1,0,true),"run accepted")
+	a.tick(0.2,d.cars)
+	check(a.avatars[3].position.distance_to(start)>1.3,"runs independently")
+	var last: Vector3 = a.avatars[3].position
+	a.tick(0.4,d.cars)
+	check(a.avatars[3].position==last,"stale movement expires")
+	a.avatars[3].position = Vector3(40,0,40)
+	check(not a.board(3,0,1,d.cars),"remote boarding rejected")
+	a.leave(4)
+	check(not a.avatars.has(4),"disconnect removes avatar")
+	print("avatar state failures: ",failures)
+	quit(0 if failures==0 else 1)

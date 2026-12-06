@@ -74,7 +74,7 @@ func spawn(index: int) -> int:
 		args.append("--headless")
 	else:
 		args.append_array(["--resolution","640x360","--position","%d,%d" % [20+index%2*660,40+int(index/2)*400]])
-	args.append_array(["--scene","res://lan_four_diagnostic.tscn","--","--four-worker",str(index),folder])
+	args.append_array(["--audio-driver","Dummy","--max-fps","30","--scene","res://lan_four_diagnostic.tscn","--","--four-worker",str(index),folder])
 	return OS.create_process(OS.get_executable_path(),args)
 
 func launch() -> void:

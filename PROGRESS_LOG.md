@@ -52,3 +52,11 @@
 - Checkpoint d9f1bbe Actions run 47620426077 completed successfully, including ENet loopback.
 - Added interactive separate lobby scene with host/join, roster, ready, driver claim/release, disconnect and offline garage navigation. New UI pending CI/manual validation.
 - Next: validate lobby scene and connect authoritative vehicle/player gameplay. No playable network driving yet. Default scene remains offline.
+
+## Round 9 and post-shift — LAN driving prototype
+- Round 9 checkpoint 8713835: Actions run 47630506589 completed successfully (drive-state test and lobby smoke included).
+- db3de64: two low-poly car visuals with interpolated authoritative snapshots, first-person view and driver-only input. d453bb3 connects lobby to view, Esc returns to lobby.
+- 76cf4f6 extends real ENet loopback to drive both cars and check replicated positions.
+- a126dc1 Windows x64 export preset; d4c783b CI export and seven-day downloadable artifact after checks pass, including LAN launch script.
+- New commits pending CI; no manual Windows or two-PC gameplay test yet. LAN view has no collision, on-foot players, physical repairs or deliveries; offline sandbox remains unchanged.
+- Next: check CI/export, fix issues; implement host-authoritative player movement and collision model, then replicate shared repair/cargo interactions.

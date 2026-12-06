@@ -7,6 +7,10 @@ var state = State.new()
 var latest: Dictionary = {}
 const Drive = preload("res://src/net/drive_state.gd")
 var drive: Drive = Drive.new()
+const Avatars = preload("res://src/net/avatar_state.gd")
+var avatars: Avatars = Avatars.new()
+var latest_avatars: Dictionary = {}
+signal avatars_changed(value: Dictionary)
 var latest_cars: Dictionary = {}
 var broadcast_elapsed := 0.0
 signal cars_changed(cars: Dictionary)
@@ -27,6 +31,7 @@ func host(port: int = 24560, bind_ip: String = "*") -> Error:
 		return result
 	multiplayer.multiplayer_peer = peer
 	state.join(1)
+	avatars.join(1,0,drive.cars)
 	_publish()
 	return OK
 
@@ -45,6 +50,8 @@ func stop() -> void:
 	multiplayer.multiplayer_peer = null
 	state = State.new()
 	drive = Drive.new()
+	avatars = Avatars.new()
+	latest_avatars = {}
 	latest_cars = {}
 	broadcast_elapsed = 0.0
 	latest = {}
@@ -58,11 +65,13 @@ func _failed() -> void:
 
 func _peer_joined(peer: int) -> void:
 	if multiplayer.is_server() and state.join(peer):
+		avatars.join(peer,state.players[peer].team,drive.cars)
 		_publish()
 
 func _peer_left(peer: int) -> void:
 	if multiplayer.is_server():
 		state.leave(peer)
+		avatars.leave(peer)
 		_publish()
 
 func _publish() -> void:
@@ -105,20 +114,29 @@ func request_driver(team: int, claim: bool) -> void:
 		_driver_intent(multiplayer.get_remote_sender_id(), team, claim)
 
 func _driver_intent(peer: int, team: int, claim: bool) -> void:
-	var changed: bool = state.claim_driver(peer, team) if claim else state.release_driver(peer)
-	if changed:
-		_publish()
+	if claim:
+		if avatars.can_board(peer,team,0,drive.cars) and state.claim_driver(peer,team):
+			avatars.board(peer,team,0,drive.cars)
+			_publish()
+	else:
+		if state.release_driver(peer):
+			avatars.exit_vehicle(peer,drive.cars)
+			_publish()
 
 func _physics_process(delta: float) -> void:
 	if not multiplayer.has_multiplayer_peer() or not multiplayer.is_server() or not state.players.has(1):
 		return
 	drive.tick(delta,state.drivers)
+	avatars.tick(delta,drive.cars)
 	broadcast_elapsed += delta
 	if broadcast_elapsed >= 0.1:
 		broadcast_elapsed = 0.0
 		latest_cars = drive.snapshot()
 		cars_changed.emit(latest_cars.duplicate(true))
 		receive_cars.rpc(latest_cars)
+		latest_avatars = avatars.snapshot()
+		avatars_changed.emit(latest_avatars.duplicate(true))
+		receive_avatars.rpc(latest_avatars)
 
 func drive_local(throttle: float, steer: float) -> void:
 	if not multiplayer.has_multiplayer_peer():
@@ -137,3 +155,44 @@ func request_drive(throttle: float, steer: float) -> void:
 func receive_cars(value: Dictionary) -> void:
 	latest_cars = value.duplicate(true)
 	cars_changed.emit(latest_cars.duplicate(true))
+
+func walk_local(x: float, z: float, yaw: float, running: bool) -> void:
+	if not multiplayer.has_multiplayer_peer():
+		return
+	if multiplayer.is_server():
+		avatars.submit(1,x,z,yaw,running)
+	else:
+		request_walk.rpc_id(1,x,z,yaw,running)
+
+@rpc("any_peer","call_remote","unreliable_ordered",2)
+func request_walk(x: float, z: float, yaw: float, running: bool) -> void:
+	if multiplayer.is_server():
+		avatars.submit(multiplayer.get_remote_sender_id(),x,z,yaw,running)
+
+func seat_local(team: int, seat: int) -> void:
+	if not multiplayer.has_multiplayer_peer():
+		return
+	if multiplayer.is_server():
+		_seat_intent(1,team,seat)
+	else:
+		request_seat.rpc_id(1,team,seat)
+
+@rpc("any_peer","call_remote","reliable")
+func request_seat(team: int, seat: int) -> void:
+	if multiplayer.is_server():
+		_seat_intent(multiplayer.get_remote_sender_id(),team,seat)
+
+func _seat_intent(peer: int, team: int, seat: int) -> void:
+	if seat == -1:
+		if avatars.exit_vehicle(peer,drive.cars):
+			state.release_driver(peer)
+			_publish()
+	elif seat == 0:
+		_driver_intent(peer,team,true)
+	elif seat > 0:
+		avatars.board(peer,team,seat,drive.cars)
+
+@rpc("authority","call_remote","unreliable_ordered",2)
+func receive_avatars(value: Dictionary) -> void:
+	latest_avatars = value.duplicate(true)
+	avatars_changed.emit(latest_avatars.duplicate(true))

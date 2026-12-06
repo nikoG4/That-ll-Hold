@@ -61,7 +61,7 @@ func start_child(which: String) -> int:
 		args.append("--headless")
 	else:
 		args.append_array(["--resolution","800x450","--position","20,40" if which=="host" else "840,40"])
-	args.append_array(["--scene","res://lan_diagnostic.tscn","--","--lan-worker",which,folder])
+	args.append_array(["--audio-driver","Dummy","--max-fps","60","--scene","res://lan_diagnostic.tscn","--","--lan-worker",which,folder])
 	return OS.create_process(OS.get_executable_path(),args)
 
 func launcher() -> void:

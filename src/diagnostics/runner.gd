@@ -16,7 +16,10 @@ var results: Array[Dictionary] = []
 var finished := false
 var capture_enabled := true
 var frame_count := 0
-var stage_names := ["Kit","Walk","Accelerate","Steer","Brake","Reverse","Exit","Cargo pickup","Store","Hood and repair","Patch visible","Wheel detach","Recover","Throw","Finish"]
+var track_setup := false
+var track_collision_start := 0
+var peak_height := 0.0
+var stage_names := ["Kit","Walk","Accelerate","Steer","Brake","Reverse","Exit","Cargo pickup","Store","Hood and repair","Patch visible","Wheel detach","Recover","Throw","Barrier impact","Speed bumps","Finish"]
 
 func _ready() -> void:
 	game = get_parent()
@@ -65,6 +68,7 @@ func advance() -> void:
 	keys([])
 	stage += 1
 	elapsed = 0.0
+	track_setup = false
 	write_event("stage",{"index":stage})
 
 func place(local: Vector3, look_at_local: Vector3) -> void:
@@ -93,6 +97,27 @@ func grab_item(item: String) -> bool:
 			return true
 	return false
 
+func track_fixture(position: Vector3) -> void:
+	# Reset damage for an isolated test, not a repair or normal gameplay action.
+	game.model.faults.clear()
+	game.model.patches.clear()
+	game.hood_open = false
+	game.door_open = [false,false]
+	game.car.global_position = position
+	game.car.rotation = Vector3.ZERO
+	game.car.velocity = Vector3.ZERO
+	game.speed = 0.0
+	game.distance_since_fault = 0.0
+	game.next_fault = 0
+	if not game.driving:
+		place(Vector3(2.2,0,0),Vector3.ZERO)
+		key(KEY_E)
+	if not game.exterior_camera:
+		key(KEY_V)
+	track_collision_start = game.collision_count
+	peak_height = game.car.global_position.y
+	write_event("track_fixture",{"position":vec(position),"damage_reset":true})
+
 func _physics_process(delta: float) -> void:
 	if finished or log_file == null:
 		return
@@ -101,7 +126,7 @@ func _physics_process(delta: float) -> void:
 	sample_time += delta
 	if sample_time >= 0.25:
 		sample_time = 0.0
-		write_event("sample",{"fps":Engine.get_frames_per_second(),"player":vec(game.player.global_position),"car":vec(game.car.global_position),"camera":vec(game.camera.global_position),"yaw":game.car.rotation.y,"speed":game.speed,"driving":game.driving,"faults":game.model.faults,"patches":game.model.patches,"inventory":game.model.inventory,"cargo":game.cargo_slots.size(),"held":str(game.held.get_meta("item")) if is_instance_valid(game.held) else "","detached":game.detached.keys(),"notice":game.notice})
+		write_event("sample",{"fps":Engine.get_frames_per_second(),"player":vec(game.player.global_position),"car":vec(game.car.global_position),"camera":vec(game.camera.global_position),"yaw":game.car.rotation.y,"speed":game.speed,"collision_count":game.collision_count,"impact_speed":game.last_impact_speed,"driving":game.driving,"faults":game.model.faults,"patches":game.model.patches,"inventory":game.model.inventory,"cargo":game.cargo_slots.size(),"held":str(game.held.get_meta("item")) if is_instance_valid(game.held) else "","detached":game.detached.keys(),"notice":game.notice})
 	if total > 45:
 		check("diagnostic completed within time limit",false)
 		finish()
@@ -213,7 +238,27 @@ func _physics_process(delta: float) -> void:
 				check("T throws supply",is_instance_valid(body) and not is_instance_valid(game.held) and not body.freeze)
 				advance()
 		14:
-			if elapsed >= 1.0:
+			if not track_setup:
+				track_fixture(Vector3(29,0.15,-17))
+				track_setup = true
+			keys([KEY_W])
+			if elapsed >= 2.5 or game.collision_count > track_collision_start:
+				check("barrier collision registered",game.collision_count > track_collision_start)
+				check("impact caused fault",not game.model.faults.is_empty())
+				write_event("impact",{"speed_mps":game.last_impact_speed,"position":vec(game.car.global_position)})
+				advance()
+		15:
+			if not track_setup:
+				track_fixture(Vector3(29,0.15,0))
+				track_setup = true
+			keys([KEY_W])
+			peak_height = maxf(peak_height,game.car.global_position.y)
+			if elapsed >= 3.0:
+				write_event("bump_result",{"crossed_first_bump":game.car.global_position.z < -7.0,"peak_height":peak_height,"position":vec(game.car.global_position),"collisions":game.collision_count-track_collision_start})
+				check("car position finite on bumps",game.car.global_position.is_finite())
+				advance()
+		16:
+			if elapsed >= 0.8:
 				finish()
 
 func _process(delta: float) -> void:

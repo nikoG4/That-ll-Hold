@@ -33,3 +33,10 @@
 - 567f33c: actual scene integration test for nine unique supplies/slots, storage, wheel detachment idempotence, proximity recovery, remaining fault and hood gating.
 - a47886a: integration test wired into CI using Xvfb/software OpenGL. New checks pending; no manual gameplay or networking validation yet.
 - Next: inspect latest CI, correct integration failures, then implement authoritative LAN session state and tests. Use contents API for changes to avoid deleting unchanged files.
+
+## Round 6 — authoritative lobby foundation
+- Round 5 checkpoint 48c7e4e: Actions run 47610748684 completed successfully, including sandbox integration.
+- a247dbd: host-only balanced squad state, exclusive driver claims, disconnect cleanup and isolated snapshots.
+- 5187654: standalone ENet lobby transport with reliable snapshots and sender-derived RPC identity.
+- 87ba93e: state tests for capacity, ownership, isolation and disconnect; added CI step. New checks pending.
+- Next: verify latest CI, fix any parser errors, add actual two-peer loopback test and connect lobby to gameplay. No replicated vehicle or playable LAN yet.

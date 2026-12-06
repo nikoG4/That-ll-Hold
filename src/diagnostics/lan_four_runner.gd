@@ -4,6 +4,9 @@ const World = preload("res://src/net/lan_world.gd")
 const Recorder = preload("res://src/diagnostics/mjpeg_writer.gd")
 var folder := ""
 var slot := -1
+var player_count := 4
+var stress := false
+var proxy: Node
 var session: Transport
 var view: World
 var recorder := Recorder.new()
@@ -23,6 +26,10 @@ func _ready() -> void:
 	status.text = "Four-player LAN diagnostic"
 	add_child(status)
 	var args := OS.get_cmdline_user_args()
+	var count_index := args.find("--players")
+	if count_index>=0 and args.size()>count_index+1:
+		player_count = 8 if int(args[count_index+1])==8 else 4
+	stress = "--network-stress" in args
 	var index := args.find("--four-worker")
 	if index>=0 and args.size()>index+2:
 		slot = int(args[index+1])
@@ -70,11 +77,13 @@ func spawn(index: int) -> int:
 	var args := PackedStringArray()
 	if OS.has_feature("editor"):
 		args.append_array(["--path",ProjectSettings.globalize_path("res://")])
-	if DisplayServer.get_name()=="headless":
+	if DisplayServer.get_name()=="headless" or player_count==8:
 		args.append("--headless")
 	else:
 		args.append_array(["--resolution","640x360","--position","%d,%d" % [20+index%2*660,40+int(index/2)*400]])
-	args.append_array(["--audio-driver","Dummy","--max-fps","30","--scene","res://lan_four_diagnostic.tscn","--","--four-worker",str(index),folder])
+	args.append_array(["--audio-driver","Dummy","--max-fps","30","--scene","res://lan_four_diagnostic.tscn","--","--four-worker",str(index),folder,"--players",str(player_count)])
+	if stress:
+		args.append("--network-stress")
 	return OS.create_process(OS.get_executable_path(),args)
 
 func launch() -> void:
@@ -84,7 +93,7 @@ func launch() -> void:
 	if DirAccess.make_dir_recursive_absolute(folder)!=OK:
 		get_tree().quit(2)
 		return
-	for i in range(4):
+	for i in range(player_count):
 		var pid := spawn(i)
 		check("spawn process "+str(i),pid>0 and pid not in pids)
 		if pid<=0:
@@ -96,25 +105,31 @@ func launch() -> void:
 			break
 	save("begin.json",{"start":true})
 	var all_done: bool = await wait_for(func(): 
-		for i in range(4):
+		for i in range(player_count):
 			if read("worker%d.json"%i).is_empty():
 				return false
-		return true,90)
-	check("all four reports returned",all_done)
+		return true,150)
+	check("all worker reports returned",all_done)
 	var reports: Array[Dictionary] = []
 	var distinct: Dictionary = {}
-	for i in range(4):
+	for i in range(player_count):
 		var report := read("worker%d.json"%i)
 		reports.append(report)
 		check("worker %d passed"%i,report.get("failures",-1)==0)
 		if not report.is_empty():
 			distinct[report.get("pid",0)] = true
-	check("four distinct process IDs",distinct.size()==4 and not distinct.has(0))
+	check("distinct process IDs",distinct.size()==player_count and not distinct.has(0))
+	var exited: bool = await wait_for(func():
+		for pid in pids:
+			if OS.is_process_running(pid):
+				return false
+		return true,8)
+	check("workers exited normally",exited)
 	for pid in pids:
 		if OS.is_process_running(pid):
 			OS.kill(pid)
-	save("summary.json",{"suite":"four-process","failures":failures(),"checks":checks,"workers":reports})
-	print("Four process diagnostic finished: ",failures()," failures; ",folder)
+	save("summary.json",{"suite":"lan-processes","player_count":player_count,"network_stress":stress,"failures":failures(),"checks":checks,"workers":reports})
+	print("LAN process diagnostic finished: ",failures()," failures; ",folder)
 	get_tree().quit(0 if failures()==0 else 1)
 
 func local_avatar() -> Dictionary:
@@ -133,10 +148,10 @@ func sample(label: String) -> void:
 func phase(name: String) -> bool:
 	save(name+"-"+str(slot)+".json",{"ok":true})
 	return await wait_for(func():
-		for i in range(4):
+		for i in range(player_count):
 			if read(name+"-"+str(i)+".json").is_empty():
 				return false
-		return true,20)
+		return true,30)
 
 func drive_for(seconds: float, throttle: float, steer: float, label: String) -> void:
 	var end := Time.get_ticks_msec()+int(seconds*1000)
@@ -172,8 +187,8 @@ func worker() -> void:
 		return
 	check("expected team",local_avatar().get("team",-1)==slot%2)
 	save("joined%d.json"%slot,{"pid":OS.get_process_id()})
-	var ready: bool = await wait_for(func(): return not read("begin.json").is_empty() and session.latest_avatars.size()==4)
-	check("all four avatars replicated",ready)
+	var ready: bool = await wait_for(func(): return not read("begin.json").is_empty() and session.latest_avatars.size()==player_count)
+	check("all avatars replicated",ready)
 	if not ready:
 		finish_worker()
 		return
@@ -188,7 +203,7 @@ func worker() -> void:
 		recording = recorder.open(folder.path_join("worker%d.avi"%slot),640,360,8)
 		check("recorder opened",recording)
 	var team := slot%2
-	var seat := 0 if slot<2 else 1
+	var seat := int(slot/2)
 	session.seat_local(team,seat)
 	check("seat assigned",await wait_for(func(): return local_avatar().get("seat",-1)==seat))
 	check("all seats ready",await phase("seated"))
@@ -206,12 +221,12 @@ func worker() -> void:
 	await drive_for(2.0,0.5,0.0,"abandon")
 	if slot>=2:
 		check("abandoned passenger remains",local_avatar().get("position",Vector3.ZERO).distance_to(abandoned)<0.15)
-		session.seat_local(team,1)
+		session.seat_local(team,seat)
 		await get_tree().create_timer(0.3).timeout
 		check("cannot reboard at distance or speed",local_avatar().get("seat",0)==-1)
 	await drive_for(2.0,0.0,0.0,"stop again")
 	check("reconnect barrier",await phase("reconnect"))
-	if slot==3:
+	if slot==player_count-1:
 		var old_id := session.multiplayer.get_unique_id()
 		session.stop()
 		save("old-peer.json",{"id":old_id})
@@ -221,7 +236,7 @@ func worker() -> void:
 		check("reconnected on foot",local_avatar().get("seat",0)==-1)
 		save("rejoined.json",{"id":session.multiplayer.get_unique_id()})
 	elif slot==0:
-		check("disconnect removes avatar",await wait_for(func(): return session.latest_avatars.size()==3 and not read("old-peer.json").is_empty()))
+		check("disconnect removes avatar",await wait_for(func(): return session.latest_avatars.size()==player_count-1 and not read("old-peer.json").is_empty()))
 		var old_id: int = read("old-peer.json").get("id",0)
 		check("old avatar removed",not session.latest_avatars.has(old_id))
 		save("departed.json",{"ok":true})
@@ -229,6 +244,12 @@ func worker() -> void:
 	else:
 		check("reconnect observed",await wait_for(func(): return not read("rejoined.json").is_empty()))
 	check("final barrier",await phase("complete"))
+	if slot==0:
+		session.diagnostics_quiesced = true
+		await get_tree().create_timer(0.3).timeout
+		save("shutdown.json",{"ok":true})
+	else:
+		check("coordinated host shutdown",await wait_for(func(): return not read("shutdown.json").is_empty()))
 	sample("final")
 	finish_worker()
 
@@ -247,5 +268,7 @@ func finish_worker() -> void:
 		check("video frames captured",frames>0)
 	save("worker%d.json"%slot,{"slot":slot,"pid":OS.get_process_id(),"failures":failures(),"checks":checks,"samples":samples,"video_frames":frames})
 	if session!=null:
+		if slot==0:
+			await get_tree().create_timer(0.7).timeout
 		session.stop()
 	get_tree().quit(0 if failures()==0 else 1)

@@ -24,5 +24,26 @@ func _initialize() -> void:
 	var snap := d.snapshot()
 	snap[0].speed = 999
 	check(d.cars[0].speed != 999,"snapshot isolated")
+	var crash := Drive.new()
+	crash.cars[0].position = Vector3(0,0,4)
+	crash.cars[1].position = Vector3(0,0,-4)
+	crash.cars[0].yaw = 0.0
+	crash.cars[1].yaw = PI
+	crash.cars[0].speed = 10.0
+	crash.cars[1].speed = 10.0
+	var both := {0:1,1:2}
+	for i in range(60):
+		crash.submit(1,1,0,both)
+		crash.submit(2,1,0,both)
+		crash.tick(1.0/60.0,both)
+	check(crash.cars[0].position.z>crash.cars[1].position.z,"cars cannot pass through each other")
+	check(crash.cars[0].position.distance_to(crash.cars[1].position)>=3.59,"collision prevents overlap")
+	check(crash.cars[0].impacts==1 and crash.cars[1].impacts==1,"one high-speed impact replicated to both")
+	check(crash.cars[0].impact_speed>2.0,"impact speed recorded")
+	for i in range(60):
+		crash.submit(1,-1,0,both)
+		crash.submit(2,-1,0,both)
+		crash.tick(1.0/60.0,both)
+	check(crash.cars[0].position.distance_to(crash.cars[1].position)>4.0,"cars can reverse away")
 	print("drive state failures: ",failures)
 	quit(0 if failures == 0 else 1)

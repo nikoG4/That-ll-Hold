@@ -110,16 +110,16 @@ jobs:
             ~/.local/share/godot/app_userdata/**/lan-diagnostics/*.zip
             /tmp/lan-processes.log
           if-no-files-found: ignore
-      - name: Test combined diagnostic launcher and four independent players
+      - name: Test combined graphical suite and eight independent players
         id: full_suite
         continue-on-error: true
         shell: bash
         run: |
           set -o pipefail
           mkdir -p /tmp/thatllhold-suite
-          timeout 240s xvfb-run -a -s "-screen 0 1600x1000x24" env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.3-stable_linux.x86_64 --audio-driver Dummy --path . res://full_diagnostic.tscn -- --suite-output /tmp/thatllhold-suite/run 2>&1 | tee /tmp/full-suite.log
+          timeout 420s xvfb-run -a -s "-screen 0 1600x1000x24" env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.3-stable_linux.x86_64 --audio-driver Dummy --path . res://full_diagnostic.tscn -- --suite-output /tmp/thatllhold-suite/run 2>&1 | tee /tmp/full-suite.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:|FAIL ' /tmp/full-suite.log; then exit 1; fi
-          python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["failures"]==0 and len(d["suites"])==3; assert len(d["suites"][2]["report"]["workers"])==4 and all(w["video_frames"]>0 for w in d["suites"][2]["report"]["workers"])' /tmp/thatllhold-suite/run/summary.json
+          python -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["failures"]==0 and len(d["suites"])==4; assert len(d["suites"][2]["report"]["workers"])==4 and all(w["video_frames"]>0 for w in d["suites"][2]["report"]["workers"]); r=d["suites"][3]["report"]; assert r["player_count"]==8 and len(r["workers"])==8 and r["workers"][1]["network"]["dropped"][0]>0 and r["workers"][1]["network"]["dropped"][1]>0' /tmp/thatllhold-suite/run/summary.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

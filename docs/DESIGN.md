@@ -23,3 +23,5 @@ M1 first implementation: rigid-body supplies with stable numeric IDs, single hel
 M1 cargo/parts checkpoint: nine fixed cargo slots follow the chassis; loose wheel/bumper rigid bodies spawn on repeated active faults. Recovery requires proximity to both part and mount, then a separate repair. Cargo is secured rather than freely simulated while driving; no networking yet.
 
 M2 first checkpoint: standalone ENet transport and host-only lobby state, balanced squads, ready flags, exclusive driver claims and disconnect cleanup. RPC sender identity comes from Godot, not client payload. No sandbox integration, movement replication or real two-peer test yet.
+
+M2 round 8: ENet loopback CI passed at d9f1bbe. Separate lobby scene exposes host/join, roster, ready, driver and disconnect. Default offline scene unchanged until gameplay replication is ready.

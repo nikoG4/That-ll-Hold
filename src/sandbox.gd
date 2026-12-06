@@ -6,6 +6,11 @@ var model: RepairModel = RepairModel.new()
 var packed: Array[String] = []
 var started := false
 var driving := false
+var exterior_camera := false
+var modular_visuals: Node3D
+var car_proxy: Node3D
+var collision_count := 0
+var last_impact_speed := 0.0
 var selected := 0
 var grab_requested := false
 var diagnostic_mode := false
@@ -203,6 +208,28 @@ func make_car() -> void:
 		var patch := mesh_box(car,point+Vector3(0,0.12,0),Vector3(0.22,0.16,0.22),Color("#efc44e"))
 		patch.visible = false
 		patch_visuals[module] = patch
+	# Complete imported model is only a provisional exterior. Keep the modular
+	# geometry for interior and any active damage or part interaction.
+	modular_visuals = Node3D.new()
+	var visuals := car.get_children()
+	car.add_child(modular_visuals)
+	for node in visuals:
+		if node is Node3D and not node is CollisionShape3D:
+			node.reparent(modular_visuals,true)
+	var proxy := Node3D.new()
+	car.add_child(proxy)
+	if PrototypeAssets.mount(proxy,"vehicle",Vector3(0,0.86,0),Vector3(1.9,1.72,3.8)):
+		car_proxy = proxy
+	else:
+		proxy.queue_free()
+	update_visual_mode()
+
+func update_visual_mode() -> void:
+	if not is_instance_valid(car_proxy):
+		return
+	var show_proxy := (not driving or exterior_camera) and not hood_open and not door_open.has(true) and model.faults.is_empty() and detached.is_empty()
+	car_proxy.visible = show_proxy
+	modular_visuals.visible = not show_proxy
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -236,6 +263,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	match event.keycode:
 		KEY_E:
 			toggle_drive()
+		KEY_V:
+			if driving:
+				exterior_camera = not exterior_camera
 		KEY_H:
 			if not driving and player.global_position.distance_to(car.to_global(Vector3(0,0,-1.8))) < 2.7:
 				hood_open = not hood_open
@@ -293,6 +323,7 @@ func toggle_drive() -> void:
 		player.velocity = Vector3.ZERO
 		player.get_child(0).set_deferred("disabled", false)
 		driving = false
+		exterior_camera = false
 		speed = 0.0
 		yaw = car.rotation.y
 	else:
@@ -363,6 +394,8 @@ func _physics_process(delta: float) -> void:
 			car.velocity = forward*speed + Vector3(0,car.velocity.y-18.0*delta,0)
 			car.move_and_slide()
 			if car.is_on_wall() and absf(speed) > 3.0:
+				collision_count += 1
+				last_impact_speed = absf(speed)
 				create_fault()
 				speed *= 0.2
 			distance_since_fault += absf(speed)*delta
@@ -389,6 +422,7 @@ func _physics_process(delta: float) -> void:
 	wheels[0].rotation.x = sin(timer*12.0)*0.15 if model.active("wheel") else 0.0
 	belt_mesh.visible = not model.active("belt") or int(timer*6.0)%2 == 0
 	radiator_mesh.rotation.x = 0.25 if model.active("radiator") else 0.0
+	update_visual_mode()
 	update_camera()
 	for body in cargo_slots:
 		if is_instance_valid(body):
@@ -531,7 +565,10 @@ func reattach_part(module: String) -> void:
 	notice = "Pieza recuperada. Todavia necesita un remiendo."
 
 func update_camera() -> void:
-	if driving:
+	if driving and exterior_camera:
+		camera.global_position = car.to_global(Vector3(0,3.2,6.5))
+		camera.look_at(car.to_global(Vector3(0,0.9,-0.7)),Vector3.UP)
+	elif driving:
 		camera.global_position = car.to_global(Vector3(0.0,1.55,-0.2))
 		camera.rotation = Vector3(pitch,car.rotation.y+yaw,0)
 	else:
@@ -546,7 +583,7 @@ func update_hud() -> void:
 			var item: String = model.ITEMS[i]
 			lines.append("%d. %s %s" % [i+1,model.NAMES[item],"[OK]" if item in packed else ""])
 	else:
-		lines.append("WASD / raton | E entrar/salir | H capo | G puertas | Q agarrar/soltar | C guardar | B recuperar pieza | T lanzar | R reparar | F averia (conduciendo) | Espacio frenar")
+		lines.append("WASD / raton | E entrar/salir | V vista | H capo | G puertas | Q agarrar/soltar | C guardar | B recuperar pieza | T lanzar | R reparar | F averia (conduciendo) | Espacio frenar")
 		lines.append("Velocidad: %d km/h" % int(absf(speed)*3.6))
 		lines.append("En mano: "+ (model.NAMES[held.get_meta("item")] if is_instance_valid(held) else "Nada"))
 		for i in range(model.ITEMS.size()):

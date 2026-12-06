@@ -10,6 +10,7 @@ var dropped := [0,0]
 var forwarded := [0,0]
 var impaired_received := [0,0]
 var send_errors := 0
+var profiles: Dictionary = {}
 var queue: Array[Dictionary] = []
 var running := false
 
@@ -52,7 +53,8 @@ func receive_from(socket: PacketPeerUDP, direction: int) -> void:
 			if impaired_received[direction]%drop_every==0:
 				dropped[direction]+=1
 				continue
-		queue.append({"due":Time.get_ticks_msec()+delay_ms,"direction":direction,"bytes":data})
+		var now := Time.get_ticks_msec()
+		queue.append({"due":now+delay_ms,"received_at":now,"delay":delay_ms,"direction":direction,"bytes":data})
 
 func _process(_delta: float) -> void:
 	if not running:
@@ -69,12 +71,21 @@ func _process(_delta: float) -> void:
 		var target: PacketPeerUDP = upstream if direction==0 else downstream
 		if target.put_packet(packet.bytes)==OK:
 			forwarded[direction]+=1
+			if int(packet.delay)>0:
+				var key := str(packet.delay)
+				var profile: Dictionary = profiles.get(key,{"count":0,"min_ms":999999,"max_ms":0,"sum_ms":0})
+				var actual := now-int(packet.received_at)
+				profile.count+=1
+				profile.min_ms=mini(int(profile.min_ms),actual)
+				profile.max_ms=maxi(int(profile.max_ms),actual)
+				profile.sum_ms+=actual
+				profiles[key]=profile
 		else:
 			send_errors+=1
 	queue = pending
 
 func stats() -> Dictionary:
-	return {"received":incoming.duplicate(),"impaired_received":impaired_received.duplicate(),"dropped":dropped.duplicate(),"forwarded":forwarded.duplicate(),"send_errors":send_errors,"queued":queue.size()}
+	return {"received":incoming.duplicate(),"impaired_received":impaired_received.duplicate(),"dropped":dropped.duplicate(),"forwarded":forwarded.duplicate(),"send_errors":send_errors,"queued":queue.size(),"delay_profiles":profiles.duplicate(true)}
 
 func _exit_tree() -> void:
 	running = false

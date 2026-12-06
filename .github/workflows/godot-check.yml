@@ -63,6 +63,8 @@ jobs:
           xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.3-stable_linux.x86_64 --audio-driver Dummy --path . res://lobby.tscn --quit-after 120 2>&1 | tee /tmp/lobby.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/lobby.log; then exit 1; fi
       - name: Run automated diagnostic playthrough
+        id: diagnostic
+        continue-on-error: true
         shell: bash
         run: |
           set -o pipefail
@@ -118,3 +120,6 @@ jobs:
           path: build/diagnostics/
           if-no-files-found: error
           retention-days: 7
+      - name: Preserve diagnostic failure status after publishing
+        if: always() && steps.diagnostic.outcome == 'failure'
+        run: exit 1

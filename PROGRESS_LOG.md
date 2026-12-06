@@ -60,3 +60,8 @@
 - a126dc1 Windows x64 export preset; d4c783b CI export and seven-day downloadable artifact after checks pass, including LAN launch script.
 - New commits pending CI; no manual Windows or two-PC gameplay test yet. LAN view has no collision, on-foot players, physical repairs or deliveries; offline sandbox remains unchanged.
 - Next: check CI/export, fix issues; implement host-authoritative player movement and collision model, then replicate shared repair/cargo interactions.
+
+## Recorded diagnostic build
+- Previous main 7a5f1d3: Actions 47651569428 all checks and Windows export passed, artifact 15988702008. User manually confirmed entering/driving works on Windows.
+- Added MJPEG AVI recorder, scripted sandbox driver through actual physics/key handlers, sample telemetry, explicit assertion report and local ZIP. Some tests use fixture placement to isolate interaction states; does not test networked scene, physical input devices or fun.
+- Added independent Windows Diagnostics export preset and CI recorded playthrough with ffprobe; normal build unchanged. New CI pending. Next: inspect diagnostics run, correct any failures, verify artifact and request user ZIP for Windows-specific visual/performance feedback.

@@ -25,3 +25,5 @@ M1 cargo/parts checkpoint: nine fixed cargo slots follow the chassis; loose whee
 M2 first checkpoint: standalone ENet transport and host-only lobby state, balanced squads, ready flags, exclusive driver claims and disconnect cleanup. RPC sender identity comes from Godot, not client payload. No sandbox integration, movement replication or real two-peer test yet.
 
 M2 round 8: ENet loopback CI passed at d9f1bbe. Separate lobby scene exposes host/join, roster, ready, driver and disconnect. Default offline scene unchanged until gameplay replication is ready.
+
+M2 round 9/post-shift: host-only arcade drive state, sender-validated commands expiring after 350 ms and 10 Hz car snapshots. Lobby can enter a first-person visual driving test with two team cars and interpolation; Esc returns to lobby. Cars currently have map bounds only, no vehicle collisions, walking avatars, networked repairs or orders. Extended ENet loopback and Windows x64 export pending validation.

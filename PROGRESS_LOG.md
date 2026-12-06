@@ -40,3 +40,10 @@
 - 5187654: standalone ENet lobby transport with reliable snapshots and sender-derived RPC identity.
 - 87ba93e: state tests for capacity, ownership, isolation and disconnect; added CI step. New checks pending.
 - Next: verify latest CI, fix any parser errors, add actual two-peer loopback test and connect lobby to gameplay. No replicated vehicle or playable LAN yet.
+
+## Round 7 — ENet parser fix and loopback coverage
+- Round 6 checkpoint dfe0c05 failed import in Actions run 47615614519: request_ready(value) conflicts with native Node.request_ready(). Subsequent checks skipped.
+- a6a1595: renamed RPC and caller to request_player_ready; no native override.
+- b2686c2: real ENet loopback test with separate MultiplayerAPI roots, host/client snapshot, ready, cross-team rejection, driver claims and disconnect cleanup.
+- 7d379a4: CI runs loopback with bounded timeout and strict error detection.
+- New checks pending confirmation. No playable multiplayer scene or manual validation yet. Next: inspect CI logs, fix any loopback failures, then connect lobby UI and authoritative gameplay state. Preserve unchanged files using contents API.

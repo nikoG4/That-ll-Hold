@@ -13,6 +13,12 @@ var canvas: CanvasLayer
 var active := false
 var automated := false
 var send_elapsed := 0.0
+var avatar_nodes: Dictionary = {}
+var avatar_targets: Dictionary = {}
+var look_yaw := 0.0
+var look_pitch := 0.0
+var previous_seat := -2
+var chase := false
 
 func _ready() -> void:
 	var light := DirectionalLight3D.new()
@@ -48,7 +54,7 @@ func _ready() -> void:
 		var paint := Color("#3c91b1") if team == 0 else Color("#dc9b42")
 		box(placeholder,Vector3(0,0.65,0),Vector3(1.8,0.5,3.7),paint)
 		box(placeholder,Vector3(0,1.0,-1.2),Vector3(1.7,0.3,1.1),paint)
-		box(placeholder,Vector3(0,1.65,0.1),Vector3(1.8,0.12,1.45),paint)
+		box(placeholder,Vector3(0,1.95,0.2),Vector3(1.8,0.08,1.3),paint)
 		for x in [-0.8,0.8]:
 			for z in [-0.55,0.75]:
 				box(placeholder,Vector3(x,1.3,z),Vector3(0.12,0.7,0.12),paint)
@@ -79,13 +85,21 @@ func _ready() -> void:
 	add_child(canvas)
 	hud = Label.new()
 	hud.position = Vector2(20,20)
-	hud.add_theme_font_size_override("font_size",22)
+	hud.add_theme_font_size_override("font_size",18)
 	hud.add_theme_constant_override("outline_size",6)
 	canvas.add_child(hud)
+	var cross := Label.new()
+	cross.text = "+"
+	cross.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(cross)
+	cross.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	canvas.visible = false
 	hide()
 	session.cars_changed.connect(apply_snapshot)
 	apply_snapshot(session.latest_cars)
+	session.avatars_changed.connect(apply_avatars)
+	apply_avatars(session.latest_avatars)
 
 func box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> void:
 	var node := MeshInstance3D.new()
@@ -101,14 +115,70 @@ func box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> void:
 func apply_snapshot(value: Dictionary) -> void:
 	targets = value.duplicate(true)
 
+func apply_avatars(value: Dictionary) -> void:
+	avatar_targets = value.duplicate(true)
+
+func render_avatars(delta: float, local_id: int) -> void:
+	for peer in avatar_nodes.keys():
+		if not avatar_targets.has(peer):
+			avatar_nodes[peer].queue_free()
+			avatar_nodes.erase(peer)
+	for peer in avatar_targets:
+		var target: Dictionary = avatar_targets[peer]
+		if not avatar_nodes.has(peer):
+			var body := Node3D.new()
+			add_child(body)
+			var color := Color("#3c91b1") if target.team==0 else Color("#dc9b42")
+			var mesh := MeshInstance3D.new()
+			var capsule := CapsuleMesh.new()
+			capsule.radius = 0.31
+			capsule.height = 1.25
+			mesh.mesh = capsule
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = color
+			mesh.material_override = mat
+			body.add_child(mesh)
+			mesh.position.y = 0.72
+			box(body,Vector3(0,1.52,0),Vector3(0.43,0.42,0.42),Color("#d9ae82"))
+			body.position = target.position
+			avatar_nodes[peer] = body
+		var avatar: Node3D = avatar_nodes[peer]
+		var target_pos: Vector3 = target.position
+		avatar.position = avatar.position.lerp(target_pos,1.0-exp(-delta*18.0))
+		avatar.rotation.y = lerp_angle(avatar.rotation.y,float(target.yaw),1.0-exp(-delta*18.0))
+		avatar.visible = peer != local_id and target.seat < 0
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not active or automated:
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
+		look_yaw -= event.relative.x*0.0025
+		look_pitch = clampf(look_pitch-event.relative.y*0.0025,-1.05,1.05)
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	var id := session.multiplayer.get_unique_id()
+	var a: Dictionary = avatar_targets.get(id,{})
+	if a.is_empty():
+		return
+	if event.keycode==KEY_V:
+		chase = not chase
+	elif event.keycode==KEY_E:
+		session.seat_local(a.team,-1 if a.seat>=0 else 0)
+	elif event.keycode>=KEY_1 and event.keycode<=KEY_4 and a.seat<0:
+		session.seat_local(a.team,event.keycode-KEY_1)
+
 func set_active(value: bool) -> void:
 	active = value
 	visible = value
 	canvas.visible = value
 	camera.current = value
 	send_elapsed = 0.0
+	previous_seat = -2
+	if not automated:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if value else Input.MOUSE_MODE_VISIBLE
 	if not value and session.multiplayer.has_multiplayer_peer():
 		session.drive_local(0.0,0.0)
+		session.walk_local(0.0,0.0,look_yaw,false)
 
 func _process(delta: float) -> void:
 	if not active or not session.multiplayer.has_multiplayer_peer():
@@ -118,7 +188,16 @@ func _process(delta: float) -> void:
 	if player.is_empty():
 		return
 	var team: int = player.team
-	var is_driver: bool = session.latest.get("drivers",{}).get(team,0) == id
+	var a: Dictionary = avatar_targets.get(id,{})
+	if a.is_empty():
+		return
+	var seat: int = a.seat
+	var is_driver: bool = seat==0 and session.latest.get("drivers",{}).get(team,0)==id
+	if seat!=previous_seat:
+		look_yaw = 0.0 if seat>=0 else float(a.yaw)
+		look_pitch = 0.0
+		previous_seat = seat
+	render_avatars(delta,id)
 	for key in cars:
 		if not targets.has(key):
 			continue
@@ -134,12 +213,26 @@ func _process(delta: float) -> void:
 			var throttle := float(Input.is_physical_key_pressed(KEY_W))-float(Input.is_physical_key_pressed(KEY_S))
 			var steer := float(Input.is_physical_key_pressed(KEY_A))-float(Input.is_physical_key_pressed(KEY_D))
 			session.drive_local(throttle,steer)
+		elif seat<0 and not automated:
+			var x := float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A))
+			var z := float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))
+			session.walk_local(x,z,look_yaw,Input.is_physical_key_pressed(KEY_SHIFT))
 	for key in imported_cars:
-		# Keep the local open cabin visible; use complete models for remote cars.
-		imported_cars[key].visible = key != team
-		placeholder_cars[key].visible = key == team
+		var use_proxy: bool = key != team or seat<0 or chase
+		imported_cars[key].visible = use_proxy
+		placeholder_cars[key].visible = not use_proxy
 	var own: Node3D = cars[team]
-	camera.global_position = own.to_global(Vector3(0.0,1.48,-0.2))
-	camera.rotation = Vector3(0,own.rotation.y,0)
+	if seat<0:
+		var local_avatar: Node3D = avatar_nodes[id]
+		camera.global_position = local_avatar.global_position+Vector3(0,1.64,0)
+		camera.rotation = Vector3(look_pitch,look_yaw,0)
+	elif chase:
+		camera.global_position = own.to_global(Vector3(0,3.4,6.5))
+		camera.look_at(own.to_global(Vector3(0,0.9,-1)),Vector3.UP)
+	else:
+		var offset: Vector3 = Vector3(-0.42 if seat%2==0 else 0.42,1.55,-0.28 if seat<2 else 0.55)
+		camera.global_position = own.to_global(offset)
+		camera.rotation = Vector3(look_pitch,own.rotation.y+look_yaw,0)
 	var speed: float = targets.get(team,{}).get("speed",0.0)
-	hud.text = "SQUAD %d | %d km/h | %s\nWASD drive | Esc lobby\nLAN driving test - no collisions or repairs yet" % [team+1,int(absf(speed)*3.6),"DRIVER" if is_driver else "PASSENGER"]
+	var mode := "ON FOOT" if seat<0 else ("DRIVER" if is_driver else "PASSENGER "+str(seat))
+	hud.text = "SQUAD %d | %d km/h | %s\nWASD move/drive · Shift run · Mouse look\nE enter/exit · 1-4 seats · V view · Esc lobby" % [team+1,int(absf(speed)*3.6),mode]

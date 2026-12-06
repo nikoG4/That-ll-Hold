@@ -235,4 +235,5 @@ func _process(delta: float) -> void:
 		camera.rotation = Vector3(look_pitch,own.rotation.y+look_yaw,0)
 	var speed: float = targets.get(team,{}).get("speed",0.0)
 	var mode := "ON FOOT" if seat<0 else ("DRIVER" if is_driver else "PASSENGER "+str(seat))
-	hud.text = "SQUAD %d | %d km/h | %s\nWASD move/drive · Shift run · Mouse look\nE enter/exit · 1-4 seats · V view · Esc lobby" % [team+1,int(absf(speed)*3.6),mode]
+	var impacts: int = targets.get(team,{}).get("impacts",0)
+	hud.text = "SQUAD %d | %d km/h | %s | Impacts: %d\nWASD move/drive · Shift run · Mouse look\nE enter/exit · 1-4 seats · V view · Esc lobby" % [team+1,int(absf(speed)*3.6),mode,impacts]

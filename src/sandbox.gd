@@ -19,6 +19,11 @@ var next_fault := 0
 var modules: Dictionary = {}
 var wheels: Array[MeshInstance3D] = []
 var dirty_bumper: MeshInstance3D
+var hood: Node3D
+var hood_open := false
+var doors: Array[Node3D] = []
+var door_open := [false, false]
+var patch_visuals: Dictionary = {}
 var belt_mesh: MeshInstance3D
 var radiator_mesh: MeshInstance3D
 var timer := 0.0
@@ -109,7 +114,17 @@ func make_car() -> void:
 	col.position.y = 0.72
 	car.add_child(col)
 	mesh_box(car,Vector3(0,0.6,0),Vector3(1.8,0.55,3.7),Color("#99984e"))
-	mesh_box(car,Vector3(0,1.23,0.1),Vector3(1.6,0.85,1.5),Color("#789f9f"))
+	mesh_box(car,Vector3(0,1.03,0.1),Vector3(1.6,0.22,1.5),Color("#789f9f"))
+	for side in [-1,1]:
+		var door := Node3D.new()
+		car.add_child(door)
+		door.position = Vector3(side*0.83,1.18,-0.55)
+		mesh_box(door,Vector3(0,0,0.65),Vector3(0.12,0.58,1.3),Color("#99984e"))
+		doors.append(door)
+	hood = Node3D.new()
+	car.add_child(hood)
+	hood.position = Vector3(0,1.14,-0.8)
+	mesh_box(hood,Vector3(0,0,-0.53),Vector3(1.75,0.12,1.06),Color("#b1a063"))
 	mesh_box(car,Vector3(0,1.72,0.1),Vector3(1.75,0.12,1.6),Color("#ad9b5e"))
 	mesh_box(car,Vector3(0,0.95,1.2),Vector3(1.6,0.15,1.0),Color("#b1a063"))
 	dirty_bumper = mesh_box(car,Vector3(0,0.42,1.95),Vector3(1.85,0.19,0.23),Color("#77706a"))
@@ -131,6 +146,11 @@ func make_car() -> void:
 			wheel.rotation.z = PI/2
 			wheels.append(wheel)
 	modules = {"belt":Vector3(-0.55,1,-1.3),"radiator":Vector3(0,0.85,-1.8),"bumper":Vector3(0,0.42,1.95),"wheel":Vector3(-0.98,0.43,-1.17)}
+	for module in modules:
+		var point: Vector3 = modules[module]
+		var patch := mesh_box(car,point+Vector3(0,0.12,0),Vector3(0.22,0.16,0.22),Color("#efc44e"))
+		patch.visible = false
+		patch_visuals[module] = patch
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -163,6 +183,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	match event.keycode:
 		KEY_E:
 			toggle_drive()
+		KEY_H:
+			if not driving and player.global_position.distance_to(car.to_global(Vector3(0,0,-1.8))) < 2.7:
+				hood_open = not hood_open
+		KEY_G:
+			if not driving:
+				for i in range(doors.size()):
+					if player.global_position.distance_to(doors[i].global_position) < 2.0:
+						door_open[i] = not door_open[i]
+						break
 		KEY_F:
 			if driving:
 				create_fault()
@@ -203,6 +232,8 @@ func nearest_module() -> String:
 	var best_distance := 2.8
 	for module in modules:
 		if not model.active(module):
+			continue
+		if module in ["belt","radiator"] and not hood_open:
 			continue
 		var point: Vector3 = car.to_global(modules[module])
 		var distance := point.distance_to(player.global_position + Vector3(0,0.8,0))
@@ -247,6 +278,11 @@ func _physics_process(delta: float) -> void:
 			car.velocity = Vector3(0,car.velocity.y-18.0*delta,0)
 			car.move_and_slide()
 	timer += delta
+	hood.rotation.x = move_toward(hood.rotation.x,1.15 if hood_open else 0.0,delta*3.0)
+	for i in range(doors.size()):
+		doors[i].rotation.y = move_toward(doors[i].rotation.y, (1.1 if i == 0 else -1.1) if door_open[i] else 0.0,delta*3.0)
+	for module in patch_visuals:
+		patch_visuals[module].visible = model.patches.has(module)
 	dirty_bumper.rotation.z = sin(timer*8.0)*0.2 if model.active("bumper") else 0.0
 	wheels[0].rotation.x = sin(timer*12.0)*0.15 if model.active("wheel") else 0.0
 	belt_mesh.visible = not model.active("belt") or int(timer*6.0)%2 == 0
@@ -256,7 +292,7 @@ func _physics_process(delta: float) -> void:
 
 func update_camera() -> void:
 	if driving:
-		camera.global_position = car.to_global(Vector3(0.0,1.85,-0.2))
+		camera.global_position = car.to_global(Vector3(0.0,1.55,-0.2))
 		camera.rotation = Vector3(pitch,car.rotation.y+yaw,0)
 	else:
 		camera.global_position = player.global_position + Vector3(0,1.6,0)
@@ -270,7 +306,7 @@ func update_hud() -> void:
 			var item: String = model.ITEMS[i]
 			lines.append("%d. %s %s" % [i+1,model.NAMES[item],"[OK]" if item in packed else ""])
 	else:
-		lines.append("WASD / raton | E entrar/salir | R reparar | F averia (conduciendo) | Espacio frenar")
+		lines.append("WASD / raton | E entrar/salir | H capo | G puertas | R reparar | F averia (conduciendo) | Espacio frenar")
 		lines.append("Velocidad: %d km/h" % int(absf(speed)*3.6))
 		for i in range(model.ITEMS.size()):
 			var item: String = model.ITEMS[i]

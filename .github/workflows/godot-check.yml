@@ -38,3 +38,9 @@ jobs:
           set -o pipefail
           xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.3-stable_linux.x86_64 --audio-driver Dummy --rendering-method gl_compatibility --path . --script res://tests/sandbox_integration_test.gd 2>&1 | tee /tmp/integration.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:|FAIL:' /tmp/integration.log; then exit 1; fi
+      - name: Test authoritative lobby state
+        shell: bash
+        run: |
+          set -o pipefail
+          Godot_v4.3-stable_linux.x86_64 --headless --path . --script res://tests/session_state_test.gd 2>&1 | tee /tmp/session.log
+          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:|FAIL:' /tmp/session.log; then exit 1; fi

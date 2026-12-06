@@ -49,6 +49,10 @@ var reattach_requested: Array[String] = []
 const SUPPLY_COLORS = {"wire": "#9da5ad", "soap": "#e3a5bd", "gum": "#e76b86", "cardboard": "#b58a52", "sock": "#a9d1e4"}
 
 func _ready() -> void:
+	if OS.has_feature("full_diagnostic") and not "--diagnostic" in OS.get_cmdline_user_args():
+		set_physics_process(false)
+		get_tree().call_deferred("change_scene_to_file","res://full_diagnostic.tscn")
+		return
 	if OS.has_feature("lan_diagnostic"):
 		set_physics_process(false)
 		get_tree().call_deferred("change_scene_to_file","res://lan_diagnostic.tscn")

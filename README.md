@@ -19,3 +19,6 @@ See docs/DESIGN.md for the scope and networking plan.
 H opens hood, G toggles nearby door. Selected kit spawns beside car. Aim at a supply and press Q to pick up/drop, T to throw, R near a fault to use the held object. Engine faults require open hood. Supplies are finite physical objects; no multiplayer yet.
 
 Cargo: supplies start secured in the rear bed; Q retrieves a nearby supply (aim or rear-bed fallback), C stores a held supply near the rear. A second fault on an unrepaired wheel/bumper detaches it; B retrieves it when both car and loose part are nearby, then R patches it. These are arcade abstractions.
+
+## LAN lobby prototype
+Open lobby.tscn in Godot and press F6. Host LAN or join the host IP (UDP 24560); toggle ready and claim/release your squad's driver seat. Offline garage remains the default F5 scene. This is a lobby only, not replicated gameplay. Two-peer transport loopback passed CI at checkpoint d9f1bbe.

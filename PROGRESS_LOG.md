@@ -47,3 +47,8 @@
 - b2686c2: real ENet loopback test with separate MultiplayerAPI roots, host/client snapshot, ready, cross-team rejection, driver claims and disconnect cleanup.
 - 7d379a4: CI runs loopback with bounded timeout and strict error detection.
 - New checks pending confirmation. No playable multiplayer scene or manual validation yet. Next: inspect CI logs, fix any loopback failures, then connect lobby UI and authoritative gameplay state. Preserve unchanged files using contents API.
+
+## Round 8 — LAN lobby interface
+- Checkpoint d9f1bbe Actions run 47620426077 completed successfully, including ENet loopback.
+- Added interactive separate lobby scene with host/join, roster, ready, driver claim/release, disconnect and offline garage navigation. New UI pending CI/manual validation.
+- Next: validate lobby scene and connect authoritative vehicle/player gameplay. No playable network driving yet. Default scene remains offline.

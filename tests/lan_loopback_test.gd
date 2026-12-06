@@ -1,0 +1,68 @@
+extends SceneTree
+const Transport = preload("res://src/net/lan_session.gd")
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("run_test")
+
+func check(value: bool, label: String) -> void:
+	if not value:
+		failures += 1
+		push_error("FAIL: " + label)
+
+func wait_for(predicate: Callable) -> bool:
+	var deadline := Time.get_ticks_msec() + 5000
+	while Time.get_ticks_msec() < deadline:
+		if predicate.call():
+			return true
+		await create_timer(0.025).timeout
+	return false
+
+func run_test() -> void:
+	var host_root := Node.new()
+	host_root.name = "HostRoot"
+	root.add_child(host_root)
+	var client_root := Node.new()
+	client_root.name = "ClientRoot"
+	root.add_child(client_root)
+	set_multiplayer(MultiplayerAPI.create_default_interface(), host_root.get_path())
+	set_multiplayer(MultiplayerAPI.create_default_interface(), client_root.get_path())
+	var host: Transport = Transport.new()
+	var client: Transport = Transport.new()
+	host.name = "Session"
+	client.name = "Session"
+	host_root.add_child(host)
+	client_root.add_child(client)
+	var port := 24560
+	var result := host.host(port)
+	while result != OK and port < 24570:
+		port += 1
+		result = host.host(port)
+	check(result == OK, "host bind")
+	if result != OK:
+		quit(1)
+		return
+	check(client.join_host("127.0.0.1", port) == OK, "client start")
+	var joined: bool = await wait_for(func(): return client.latest.get("players", {}).size() == 2)
+	check(joined, "client receives two-player snapshot")
+	if joined:
+		var id := client.multiplayer.get_unique_id()
+		check(client.latest.players[id].team == 1, "client team")
+		client.ready_local(true)
+		check(await wait_for(func(): return host.state.players[id].ready), "ready reaches host")
+		client.driver_local(0, true)
+		client.driver_local(1, true)
+		check(await wait_for(func(): return client.latest.drivers[1] == id), "own driver claim replicated")
+		check(host.state.drivers[0] == 0, "foreign driver rejected")
+		host.driver_local(0, true)
+		check(await wait_for(func(): return client.latest.drivers[0] == 1), "host driver replicated")
+		client.stop()
+		check(await wait_for(func(): return not host.state.players.has(id)), "disconnect observed")
+		check(host.state.drivers[1] == 0, "disconnect frees seat")
+	host.stop()
+	client.stop()
+	host_root.queue_free()
+	client_root.queue_free()
+	await process_frame
+	print("LAN loopback failures: ", failures)
+	quit(0 if failures == 0 else 1)

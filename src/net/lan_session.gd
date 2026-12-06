@@ -18,9 +18,10 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(_failed)
 	multiplayer.server_disconnected.connect(_failed)
 
-func host(port: int = 24560) -> Error:
+func host(port: int = 24560, bind_ip: String = "*") -> Error:
 	stop()
 	var peer := ENetMultiplayerPeer.new()
+	peer.set_bind_ip(bind_ip)
 	var result := peer.create_server(port, 7)
 	if result != OK:
 		return result

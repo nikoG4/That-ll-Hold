@@ -32,3 +32,9 @@ jobs:
           set -o pipefail
           xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.3-stable_linux.x86_64 --audio-driver Dummy --rendering-method gl_compatibility --path . --quit-after 120 2>&1 | tee /tmp/smoke.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/smoke.log; then exit 1; fi
+      - name: Test sandbox interactions
+        shell: bash
+        run: |
+          set -o pipefail
+          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 Godot_v4.3-stable_linux.x86_64 --audio-driver Dummy --rendering-method gl_compatibility --path . --script res://tests/sandbox_integration_test.gd 2>&1 | tee /tmp/integration.log
+          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:|FAIL:' /tmp/integration.log; then exit 1; fi

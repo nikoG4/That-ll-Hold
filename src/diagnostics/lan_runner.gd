@@ -25,10 +25,12 @@ func _ready() -> void:
 		call_deferred("launcher")
 
 func save_json(name: String, value: Dictionary) -> void:
-	var f := FileAccess.open(folder.path_join(name),FileAccess.WRITE)
+	var temp := folder.path_join(name+".tmp")
+	var f := FileAccess.open(temp,FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(value,"\t"))
 		f.close()
+		DirAccess.rename_absolute(temp,folder.path_join(name))
 
 func read_json(name: String) -> Dictionary:
 	var path := folder.path_join(name)
@@ -122,10 +124,10 @@ func worker() -> void:
 	add_child(session)
 	if role=="host":
 		var port := 24570
-		var err := session.host(port)
+		var err := session.host(port,"127.0.0.1")
 		while err!=OK and port<24579:
 			port += 1
-			err = session.host(port)
+			err = session.host(port,"127.0.0.1")
 		check("ENet bind",err==OK)
 		if err!=OK:
 			await finish_worker()

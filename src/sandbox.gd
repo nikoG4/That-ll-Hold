@@ -1,5 +1,6 @@
 extends Node3D
 
+const PrototypeAssets = preload("res://src/prototype_assets.gd")
 const RepairModel = preload("res://src/repair_model.gd")
 var model: RepairModel = RepairModel.new()
 var packed: Array[String] = []
@@ -43,6 +44,9 @@ var reattach_requested: Array[String] = []
 const SUPPLY_COLORS = {"wire": "#9da5ad", "soap": "#e3a5bd", "gum": "#e76b86", "cardboard": "#b58a52", "sock": "#a9d1e4"}
 
 func _ready() -> void:
+	if OS.has_feature("lan_diagnostic"):
+		get_tree().call_deferred("change_scene_to_file","res://lan_diagnostic.tscn")
+		return
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55, -30, 0)
 	sun.shadow_enabled = true
@@ -61,12 +65,13 @@ func _ready() -> void:
 	for i in range(8):
 		mesh_box(self,Vector3(0,0.056,-34+i*9),Vector3(0.3,0.012,2.4),Color("#e4cb83"))
 	for i in range(4):
-		static_box(Vector3(-12,1.5,-18+i*12), Vector3(6,3,6), Color("#c7ab86"))
-		static_box(Vector3(12,1.5,-18+i*12), Vector3(6,3,6), Color("#a5b6a8"))
+		static_box(Vector3(-12,1.5,-18+i*12), Vector3(6,3,6), Color("#c7ab86"), "house")
+		static_box(Vector3(12,1.5,-18+i*12), Vector3(6,3,6), Color("#a5b6a8"), "shop")
 	for x in [-44,44]:
 		static_box(Vector3(x,1,0), Vector3(1,2,90), Color("#60735b"))
 	for z in [-44,44]:
 		static_box(Vector3(0,1,z), Vector3(90,2,1), Color("#60735b"))
+	make_test_course()
 	make_car()
 	player = CharacterBody3D.new()
 	add_child(player)
@@ -112,16 +117,40 @@ func mesh_box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> Mesh
 	node.position = pos
 	return node
 
-func static_box(pos: Vector3, size: Vector3, color: Color) -> void:
+func static_box(pos: Vector3, size: Vector3, color: Color, asset: String = "") -> StaticBody3D:
 	var body := StaticBody3D.new()
 	add_child(body)
 	body.position = pos
-	mesh_box(body, Vector3.ZERO, size, color)
+	if asset == "" or not PrototypeAssets.mount(body,asset,Vector3.ZERO,size):
+		mesh_box(body, Vector3.ZERO, size, color)
 	var shape := BoxShape3D.new()
 	shape.size = size
 	var collider := CollisionShape3D.new()
 	collider.shape = shape
 	body.add_child(collider)
+	return body
+
+func make_test_course() -> void:
+	# Separate east-side track preserves the existing diagnostic route.
+	for i in range(7):
+		var road := Node3D.new()
+		add_child(road)
+		road.position = Vector3(29,0.025,-27+i*9)
+		if not PrototypeAssets.mount(road,"road",Vector3.ZERO,Vector3(8,0.045,9)):
+			mesh_box(road,Vector3.ZERO,Vector3(8,0.045,9),Color("#626871"))
+	for i in range(4):
+		static_box(Vector3(27.8 if i%2==0 else 30.2,0.36,18-i*4),Vector3(0.5,0.72,0.5),Color("#ef862d"),"cone")
+	for z in [-6.0,-12.0]:
+		var bump := static_box(Vector3(29,0.08,z),Vector3(4,0.12,0.9),Color("#d7ac46"))
+		bump.rotation.x = 0.12
+	static_box(Vector3(29,0.5,-24),Vector3(5,1,0.55),Color("#e0a243"),"barrier")
+	var parked := Node3D.new()
+	add_child(parked)
+	parked.position = Vector3(35,0,12)
+	if not PrototypeAssets.mount(parked,"vehicle",Vector3(0,0.9,0),Vector3(2,1.8,4)):
+		mesh_box(parked,Vector3(0,0.9,0),Vector3(2,1.8,4),Color("#698d9c"))
+	var parked_collision := static_box(Vector3(35,0.9,12),Vector3(2,1.8,4),Color.BLACK)
+	parked_collision.get_child(0).hide()
 
 func make_car() -> void:
 	car = CharacterBody3D.new()

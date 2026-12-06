@@ -38,7 +38,7 @@ func run() -> void:
 			child_args.append("--headless")
 		else:
 			child_args.append_array(["--resolution","960x540"])
-		child_args.append_array(["--scene",suite.scene,"--"])
+		child_args.append_array(["--audio-driver","Dummy","--max-fps","60","--scene",suite.scene,"--"])
 		child_args.append_array(suite.flags)
 		var dest := folder.path_join(suite.name)
 		child_args.append(dest)

@@ -31,6 +31,12 @@ var timer := 0.0
 var supplies: Array[RigidBody3D] = []
 var held: RigidBody3D
 var next_supply_id := 0
+var cargo_slots: Dictionary = {}
+var detached: Dictionary = {}
+var loose_parts: Dictionary = {}
+var cargo_requested := false
+var detach_requested: Array[String] = []
+var reattach_requested: Array[String] = []
 const SUPPLY_COLORS = {"wire": "#9da5ad", "soap": "#e3a5bd", "gum": "#e76b86", "cardboard": "#b58a52", "sock": "#a9d1e4"}
 
 func _ready() -> void:
@@ -132,6 +138,8 @@ func make_car() -> void:
 	mesh_box(hood,Vector3(0,0,-0.53),Vector3(1.75,0.12,1.06),Color("#b1a063"))
 	mesh_box(car,Vector3(0,1.72,0.1),Vector3(1.75,0.12,1.6),Color("#ad9b5e"))
 	mesh_box(car,Vector3(0,0.95,1.2),Vector3(1.6,0.15,1.0),Color("#b1a063"))
+	for side in [-1,1]:
+		mesh_box(car,Vector3(side*0.78,1.18,1.25),Vector3(0.1,0.4,1.0),Color("#99984e"))
 	dirty_bumper = mesh_box(car,Vector3(0,0.42,1.95),Vector3(1.85,0.19,0.23),Color("#77706a"))
 	belt_mesh = mesh_box(car,Vector3(-0.55,0.99,-1.3),Vector3(0.3,0.2,0.35),Color("#39352f"))
 	radiator_mesh = mesh_box(car,Vector3(0,0.85,-1.75),Vector3(1.0,0.5,0.17),Color("#7e8c8c"))
@@ -204,6 +212,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_Q:
 			if not driving:
 				grab_requested = true
+		KEY_B:
+			if not driving:
+				for module in detached:
+					var part: RigidBody3D = loose_parts[module]
+					if player.global_position.distance_to(part.global_position) < 2.5 and player.global_position.distance_to(car.to_global(modules[module])) < 3.0:
+						if not reattach_requested.has(module):
+							reattach_requested.append(module)
+						break
+		KEY_C:
+			if not driving:
+				cargo_requested = true
 		KEY_T:
 			if not driving and is_instance_valid(held):
 				release_supply(true)
@@ -215,6 +234,9 @@ func _unhandled_input(event: InputEvent) -> void:
 						notice = "Recoge un objeto fisico con Q."
 					else:
 						var item: String = held.get_meta("item")
+						if detached.has(target):
+							notice = "Recupera la pieza suelta primero (B)."
+							return
 						var before: int = model.inventory.get(item, 0)
 						notice = model.repair(target, item)
 						if int(model.inventory.get(item, 0)) < before:
@@ -249,6 +271,8 @@ func toggle_drive() -> void:
 func create_fault() -> void:
 	var module: String = model.MODULES[next_fault % model.MODULES.size()]
 	next_fault += 1
+	if model.active(module) and module in ["wheel","bumper"] and not detached.has(module) and not detach_requested.has(module):
+		detach_requested.append(module)
 	model.damage(module)
 	notice = "Averia: %s!" % model.MODULE_NAMES[module]
 
@@ -269,6 +293,16 @@ func nearest_module() -> String:
 
 func _physics_process(delta: float) -> void:
 	if started:
+		for module in detach_requested:
+			detach_part(module)
+		detach_requested.clear()
+		for module in reattach_requested:
+			reattach_part(module)
+		reattach_requested.clear()
+		if cargo_requested:
+			cargo_requested = false
+			if not driving:
+				store_held()
 		if grab_requested:
 			grab_requested = false
 			if not driving:
@@ -317,6 +351,9 @@ func _physics_process(delta: float) -> void:
 	belt_mesh.visible = not model.active("belt") or int(timer*6.0)%2 == 0
 	radiator_mesh.rotation.x = 0.25 if model.active("radiator") else 0.0
 	update_camera()
+	for body in cargo_slots:
+		if is_instance_valid(body):
+			body.global_transform = car.global_transform * Transform3D(Basis.IDENTITY, cargo_position(cargo_slots[body]))
 	if is_instance_valid(held):
 		held.global_position = camera.to_global(Vector3(0.35,-0.25,-0.85))
 		held.global_rotation = camera.global_rotation
@@ -347,6 +384,7 @@ func spawn_kit() -> void:
 			collider.shape = shape
 			body.add_child(collider)
 			supplies.append(body)
+			park_supply(body, supplies.size()-1)
 
 func aimed_supply() -> RigidBody3D:
 	var from := camera.global_position
@@ -363,9 +401,14 @@ func toggle_grab() -> void:
 		release_supply(false)
 		return
 	var body := aimed_supply()
+	if body == null and near_cargo():
+		for candidate in cargo_slots:
+			body = candidate
+			break
 	if body == null:
 		notice = "Apunta a un suministro cercano."
 		return
+	cargo_slots.erase(body)
 	held = body
 	held.freeze = true
 	held.collision_layer = 0
@@ -381,6 +424,72 @@ func release_supply(throw_it: bool) -> void:
 	body.collision_mask = 3
 	body.linear_velocity = -camera.global_transform.basis.z * (7.0 if throw_it else 0.8)
 	body.angular_velocity = Vector3.ZERO
+
+func cargo_position(slot: int) -> Vector3:
+	return Vector3(-0.48 + float(slot % 3)*0.48, 1.14 + float(slot / 6)*0.19, 0.91 + float((slot % 6) / 3)*0.36)
+
+func near_cargo() -> bool:
+	return player.global_position.distance_to(car.to_global(Vector3(0,0,1.9))) < 2.7
+
+func park_supply(body: RigidBody3D, slot: int) -> void:
+	cargo_slots[body] = slot
+	body.freeze = true
+	body.collision_layer = 2
+	body.collision_mask = 0
+	body.global_transform = car.global_transform * Transform3D(Basis.IDENTITY, cargo_position(slot))
+
+func store_held() -> void:
+	if not near_cargo() or not is_instance_valid(held):
+		notice = "Lleva un objeto a la caja trasera."
+		return
+	for slot in range(9):
+		if slot not in cargo_slots.values():
+			var body := held
+			held = null
+			park_supply(body, slot)
+			notice = "Guardado en la caja."
+			return
+	notice = "Caja llena."
+
+func detach_part(module: String) -> void:
+	if detached.has(module):
+		return
+	var source: MeshInstance3D = wheels[0] if module == "wheel" else dirty_bumper
+	var part := RigidBody3D.new()
+	part.name = "Loose_" + module
+	part.mass = 2.0
+	part.collision_layer = 4
+	part.collision_mask = 1
+	add_child(part)
+	part.global_transform = source.global_transform
+	var visual := MeshInstance3D.new()
+	visual.mesh = source.mesh
+	visual.material_override = source.material_override
+	part.add_child(visual)
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.86,0.25,0.86) if module == "wheel" else Vector3(1.85,0.19,0.23)
+	var col := CollisionShape3D.new()
+	col.shape = shape
+	part.add_child(col)
+	part.add_collision_exception_with(car)
+	part.linear_velocity = car.velocity + car.global_transform.basis.x * -1.5
+	source.visible = false
+	detached[module] = true
+	loose_parts[module] = part
+	notice = "Se cayo una pieza! Recuperala con B."
+
+func reattach_part(module: String) -> void:
+	if not detached.has(module):
+		return
+	var part: RigidBody3D = loose_parts[module]
+	if player.global_position.distance_to(part.global_position) >= 2.5 or player.global_position.distance_to(car.to_global(modules[module])) >= 3.0:
+		return
+	part.queue_free()
+	loose_parts.erase(module)
+	detached.erase(module)
+	var source: MeshInstance3D = wheels[0] if module == "wheel" else dirty_bumper
+	source.visible = true
+	notice = "Pieza recuperada. Todavia necesita un remiendo."
 
 func update_camera() -> void:
 	if driving:
@@ -398,7 +507,7 @@ func update_hud() -> void:
 			var item: String = model.ITEMS[i]
 			lines.append("%d. %s %s" % [i+1,model.NAMES[item],"[OK]" if item in packed else ""])
 	else:
-		lines.append("WASD / raton | E entrar/salir | H capo | G puertas | Q agarrar/soltar | T lanzar | R reparar | F averia (conduciendo) | Espacio frenar")
+		lines.append("WASD / raton | E entrar/salir | H capo | G puertas | Q agarrar/soltar | C guardar | B recuperar pieza | T lanzar | R reparar | F averia (conduciendo) | Espacio frenar")
 		lines.append("Velocidad: %d km/h" % int(absf(speed)*3.6))
 		lines.append("En mano: "+ (model.NAMES[held.get_meta("item")] if is_instance_valid(held) else "Nada"))
 		for i in range(model.ITEMS.size()):
@@ -406,7 +515,7 @@ func update_hud() -> void:
 			lines.append("%s%d %s x%d" % ["> " if i == selected else "  ",i+1,model.NAMES[item],model.inventory.get(item,0)])
 		for module in model.MODULES:
 			if model.active(module):
-				lines.append("ROTO: "+model.MODULE_NAMES[module])
+				lines.append(("PERDIDO: " if detached.has(module) else "ROTO: ")+model.MODULE_NAMES[module])
 			elif model.patches.has(module):
 				lines.append("REMENDADO: %s (%ds)" % [model.MODULE_NAMES[module],int(ceil(model.patches[module]))])
 		var target := nearest_module() if not driving else ""

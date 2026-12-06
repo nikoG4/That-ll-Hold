@@ -17,3 +17,8 @@
 - Previous checkpoint b7c1cc7 Actions run 47590709578 completed successfully (Godot checks).
 - Spawn nine finite rigid-body supplies from the three selected types; stable IDs, aim ray pickup, hold/drop/throw, held-item repair consumption; driving blocked while holding.
 - New changes pending CI and manual interaction test. Supplies spawn beside car, not in cargo; no multiplayer yet. Next: verify CI, improve cargo storage and detachable parts.
+
+## Round 3 — cargo and detachable components
+- Round 2 commit 071ac1d: Actions run 47595662603 completed successfully.
+- Added secured rear-bed cargo slots, pickup/store loop, repeated-fault wheel/bumper detachment, loose rigid bodies and proximity-based recovery before patching.
+- New checkpoint CI pending; manual interaction and collision validation pending. Next: add gameplay integration tests and address any CI errors, then authoritative LAN state model. No multiplayer yet.

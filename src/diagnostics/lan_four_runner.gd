@@ -246,7 +246,7 @@ func worker() -> void:
 		save("old-peer.json",{"id":old_id})
 		check("host confirms departure",await wait_for(func(): return not read("departed.json").is_empty()))
 		check("reconnect initiated",session.join_host("127.0.0.1",port)==OK)
-		check("reconnected avatar",await wait_for(func(): return not local_avatar().is_empty() and session.latest_avatars.size()==4))
+		check("reconnected avatar",await wait_for(func(): return not local_avatar().is_empty() and session.latest_avatars.size()==player_count))
 		check("reconnected on foot",local_avatar().get("seat",0)==-1)
 		save("rejoined.json",{"id":session.multiplayer.get_unique_id()})
 	elif slot==0:
@@ -254,7 +254,7 @@ func worker() -> void:
 		var old_id: int = read("old-peer.json").get("id",0)
 		check("old avatar removed",not session.latest_avatars.has(old_id))
 		save("departed.json",{"ok":true})
-		check("rejoin restores roster",await wait_for(func(): return session.latest_avatars.size()==4 and not read("rejoined.json").is_empty()))
+		check("rejoin restores roster",await wait_for(func(): return session.latest_avatars.size()==player_count and not read("rejoined.json").is_empty()))
 	else:
 		check("reconnect observed",await wait_for(func(): return not read("rejoined.json").is_empty()))
 	check("final barrier",await phase("complete"))

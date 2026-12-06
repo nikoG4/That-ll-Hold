@@ -7,6 +7,9 @@ var started := false
 var driving := false
 var selected := 0
 var grab_requested := false
+var diagnostic_mode := false
+var diagnostic_keys: Array = []
+const Diagnostic = preload("res://src/diagnostics/runner.gd")
 var player: CharacterBody3D
 var car: CharacterBody3D
 var camera: Camera3D
@@ -90,6 +93,12 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	update_camera()
 	update_hud()
+	diagnostic_mode = OS.has_feature("diagnostic") or "--diagnostic" in OS.get_cmdline_user_args()
+	if diagnostic_mode:
+		add_child(Diagnostic.new())
+
+func game_key(code: int) -> bool:
+	return code in diagnostic_keys if diagnostic_mode else Input.is_physical_key_pressed(code)
 
 func mesh_box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
@@ -309,13 +318,13 @@ func _physics_process(delta: float) -> void:
 				toggle_grab()
 		model.tick(delta)
 		if driving:
-			var throttle := float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S))
-			var steering := float(Input.is_physical_key_pressed(KEY_A)) - float(Input.is_physical_key_pressed(KEY_D))
+			var throttle := float(game_key(KEY_W)) - float(game_key(KEY_S))
+			var steering := float(game_key(KEY_A)) - float(game_key(KEY_D))
 			var target: float = throttle * 13.0 * model.speed_factor()
 			if throttle < 0:
 				target *= 0.45
 			speed = move_toward(speed,target,delta*7.0)
-			if Input.is_physical_key_pressed(KEY_SPACE):
+			if game_key(KEY_SPACE):
 				speed = move_toward(speed,0.0,delta*24.0)
 			car.rotation.y += steering * delta * 1.6 * clampf(absf(speed)/3.0,0,1) * signf(speed)
 			if model.active("wheel"):
@@ -331,8 +340,8 @@ func _physics_process(delta: float) -> void:
 				distance_since_fault = 0.0
 				create_fault()
 		else:
-			var x := float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A))
-			var z := float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))
+			var x := float(game_key(KEY_D)) - float(game_key(KEY_A))
+			var z := float(game_key(KEY_S)) - float(game_key(KEY_W))
 			var direction := Vector3(x,0,z).normalized().rotated(Vector3.UP,yaw)
 			player.velocity.x = direction.x*5.0
 			player.velocity.z = direction.z*5.0

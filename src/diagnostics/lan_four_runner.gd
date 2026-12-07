@@ -288,11 +288,16 @@ func network_endurance() -> void:
 	check("car moves during stress",moved)
 	# Let driver commands expire rather than transmit brake messages.
 	await drive_for(1.5,0.6,0.0,"before_blackout")
+	# All workers must finish sending before any starts the fixed blackout window.
+	check("blackout input stopped barrier",await phase("blackout_start"))
 	var end := Time.get_ticks_msec()+2500
 	while Time.get_ticks_msec()<end:
 		sample("no_driver_commands")
 		await get_tree().create_timer(0.1).timeout
+	sample("blackout_assertion")
 	check("car stops when driver input expires",absf(float(team_car(team).get("speed",99.0)))<0.5)
+	# Do not allow a driver to resume while another peer is still asserting.
+	check("blackout observed barrier",await phase("blackout_observed"))
 	await drive_for(1.2,-0.5,0.0,"recovery")
 	check("driver recovers after blackout",float(team_car(team).get("speed",0.0)) < -0.5)
 	await drive_for(2.0,0.0,0.0,"stress_stop")

@@ -298,8 +298,18 @@ func network_endurance() -> void:
 	check("car stops when driver input expires",absf(float(team_car(team).get("speed",99.0)))<0.5)
 	# Do not allow a driver to resume while another peer is still asserting.
 	check("blackout observed barrier",await phase("blackout_observed"))
+	check("recovery start barrier",await phase("recovery_start"))
 	await drive_for(1.2,-0.5,0.0,"recovery")
-	check("driver recovers after blackout",float(team_car(team).get("speed",0.0)) < -0.5)
+	# Capture the exact replicated sample and the host simulation independently.
+	sample("recovery_assertion")
+	var recovery_speed := float(team_car(team).get("speed",0.0))
+	if slot==0:
+		for car_team in session.drive.cars:
+			var intent: Dictionary = session.drive.intents.get(car_team,{})
+			samples.append({"phase":"recovery_authority","ticks_ms":Time.get_ticks_msec(),"team":car_team,"speed":session.drive.cars[car_team].speed,"intent_peer":intent.get("peer",0),"intent_ttl":intent.get("ttl",0.0),"intent_throttle":intent.get("throttle",0.0)})
+	check("driver recovers after blackout",recovery_speed < -0.5)
+	# No peer starts braking until all peers have captured their assertion.
+	check("recovery observed barrier",await phase("recovery_observed"))
 	await drive_for(2.0,0.0,0.0,"stress_stop")
 	if proxy!=null:
 		network_stats = proxy.stats()

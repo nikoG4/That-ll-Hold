@@ -45,5 +45,21 @@ func _initialize() -> void:
 		crash.submit(2,-1,0,both)
 		crash.tick(1.0/60.0,both)
 	check(crash.cars[0].position.distance_to(crash.cars[1].position)>4.0,"cars can reverse away")
+	# Perpendicular side impact against a stationary rival, then reverse away.
+	var side := Drive.new()
+	side.cars[0].position = Vector3(-8,0,0)
+	side.cars[0].yaw = -PI/2
+	side.cars[0].speed = 10.0
+	side.cars[1].position = Vector3.ZERO
+	for i in range(60):
+		side.submit(1,1,0,both)
+		side.tick(1.0/60.0,both)
+	check(side.cars[0].position.x < 0.0,"side collision prevents crossing")
+	check(side.cars[0].position.distance_to(side.cars[1].position)>=3.59,"side collision prevents overlap")
+	check(side.cars[0].impacts==1 and side.cars[1].impacts==1,"side impact counted once on both")
+	for i in range(60):
+		side.submit(1,-1,0,both)
+		side.tick(1.0/60.0,both)
+	check(side.cars[0].position.distance_to(side.cars[1].position)>4.0,"reverse separates after side contact")
 	print("drive state failures: ",failures)
 	quit(0 if failures == 0 else 1)

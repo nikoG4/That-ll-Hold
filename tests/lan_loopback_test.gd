@@ -54,6 +54,15 @@ func run_test() -> void:
 		client.driver_local(1, true)
 		check(await wait_for(func(): return client.latest.drivers[1] == id), "own driver claim replicated")
 		check(host.state.drivers[0] == 0, "foreign driver rejected")
+		var epoch: int = client.latest.driver_epochs[1]
+		client.request_drive.rpc_id(1,1.0,0.0,epoch-1,999)
+		await create_timer(0.15).timeout
+		check(not host.drive.intents.has(1), "obsolete epoch RPC cannot start car")
+		client.drive_local(0.0,0.0)
+		check(await wait_for(func(): return host.drive.intents.has(1)), "current epoch RPC accepted")
+		client.request_drive.rpc_id(1,1.0,0.0,epoch,client.local_drive_sequence)
+		await create_timer(0.08).timeout
+		check(float(host.drive.intents.get(1,{}).get("throttle",-1.0))==0.0, "duplicate RPC cannot replace throttle")
 		host.driver_local(0, true)
 		check(await wait_for(func(): return client.latest.drivers[0] == 1), "host driver replicated")
 		var deadline := Time.get_ticks_msec()+3000

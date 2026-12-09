@@ -13,6 +13,7 @@ var latest_avatars: Dictionary = {}
 signal avatars_changed(value: Dictionary)
 var latest_cars: Dictionary = {}
 var broadcast_elapsed := 0.0
+var local_drive_sequence := 0
 var diagnostics_quiesced := false
 signal cars_changed(cars: Dictionary)
 
@@ -59,6 +60,7 @@ func stop() -> void:
 	latest_avatars = {}
 	latest_cars = {}
 	broadcast_elapsed = 0.0
+	local_drive_sequence = 0
 	diagnostics_quiesced = false
 	latest = {}
 
@@ -81,6 +83,11 @@ func _peer_left(peer: int) -> void:
 		_publish()
 
 func _publish() -> void:
+	# Release/disconnect must clear input immediately, even if the same peer
+	# reclaims a seat before the next physics tick.
+	for team in drive.intents.keys():
+		if state.drivers.get(team,0) != drive.intents[team].peer:
+			drive.intents.erase(team)
 	latest = state.snapshot()
 	snapshot_changed.emit(latest.duplicate(true))
 	if multiplayer.has_multiplayer_peer() and not diagnostics_quiesced:
@@ -147,15 +154,33 @@ func _physics_process(delta: float) -> void:
 func drive_local(throttle: float, steer: float) -> void:
 	if not multiplayer.has_multiplayer_peer():
 		return
+	var id := multiplayer.get_unique_id()
+	var player: Dictionary = latest.get("players",{}).get(id,{})
+	if player.is_empty():
+		return
+	var team: int = player.team
+	if latest.get("drivers",{}).get(team,0) != id:
+		return
+	var epoch: int = latest.get("driver_epochs",{}).get(team,0)
+	if epoch <= 0:
+		return
+	local_drive_sequence += 1
 	if multiplayer.is_server():
-		drive.submit(1,throttle,steer,state.drivers)
+		_drive_intent(id,throttle,steer,epoch,local_drive_sequence)
 	else:
-		request_drive.rpc_id(1,throttle,steer)
+		request_drive.rpc_id(1,throttle,steer,epoch,local_drive_sequence)
 
 @rpc("any_peer","call_remote","unreliable_ordered",1)
-func request_drive(throttle: float, steer: float) -> void:
+func request_drive(throttle: float, steer: float, epoch: int, sequence: int) -> void:
 	if multiplayer.is_server():
-		drive.submit(multiplayer.get_remote_sender_id(),throttle,steer,state.drivers)
+		_drive_intent(multiplayer.get_remote_sender_id(),throttle,steer,epoch,sequence)
+
+func _drive_intent(peer: int, throttle: float, steer: float, epoch: int, sequence: int) -> bool:
+	if not is_finite(throttle) or not is_finite(steer):
+		return false
+	if not state.accept_drive(peer,epoch,sequence):
+		return false
+	return drive.submit(peer,throttle,steer,state.drivers)
 
 @rpc("authority","call_remote","unreliable_ordered",1)
 func receive_cars(value: Dictionary) -> void:

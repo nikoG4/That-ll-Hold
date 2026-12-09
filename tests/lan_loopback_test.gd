@@ -97,6 +97,15 @@ func run_test() -> void:
 		client.repair_local(false)
 		check(await wait_for(func(): return client.latest_cars.get(1,{}).get("patch_ttl",0.0)>0.0),"patch replicated over ENet")
 		check(client.latest_cars[1].repair_supplies==2,"shared supplies replicated")
+		host.drive.cars[1].position = host.drive.DEPOT
+		host.avatars.avatars[id].position = host.drive.DEPOT
+		client.delivery_local()
+		check(await wait_for(func(): return client.latest_cars.get(1,{}).get("order",{}).get("loaded",false)),"cargo pickup replicated")
+		host.drive.cars[1].position = host.drive.DESTINATIONS[0]
+		host.avatars.avatars[id].position = host.drive.DESTINATIONS[0]
+		client.delivery_local()
+		check(await wait_for(func(): return client.latest_cars.get(1,{}).get("order",{}).get("score",0)>=100),"delivery score replicated")
+		check(host.drive.orders[0].score==0,"rival score unchanged")
 		client.stop()
 		check(await wait_for(func(): return not host.state.players.has(id)), "disconnect observed")
 		check(host.state.drivers[1] == 0, "disconnect frees seat")

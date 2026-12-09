@@ -2,6 +2,9 @@ extends Node3D
 ## Read-only car visuals. Only the host DriveState advances gameplay.
 const Assets = preload("res://src/prototype_assets.gd")
 const Transport = preload("res://src/net/lan_session.gd")
+const Drive = preload("res://src/net/drive_state.gd")
+var cargo_meshes: Dictionary = {}
+var delivery_markers: Array[MeshInstance3D] = []
 var session: Transport
 var cars: Dictionary = {}
 var targets: Dictionary = {}
@@ -46,6 +49,9 @@ func _ready() -> void:
 	for i in range(3):
 		Assets.mount(self,"house",Vector3(-14,1.5,-18+i*14),Vector3(6,3,6))
 		Assets.mount(self,"shop",Vector3(14,1.5,-18+i*14),Vector3(6,3,6))
+	box(self,Drive.DEPOT+Vector3(0,0.12,0),Vector3(6,0.12,6),Color("#d6b74d"))
+	for destination in Drive.DESTINATIONS:
+		delivery_markers.append(box(self,destination+Vector3(0,0.12,0),Vector3(6,0.12,6),Color("#6bba76")))
 	# No solid obstacles yet: the host currently enforces only map bounds.
 	for team in [0,1]:
 		var car := Node3D.new()
@@ -75,6 +81,8 @@ func _ready() -> void:
 				placeholder.add_child(wheel)
 				wheel.position = Vector3(x,0.43,z)
 				wheel.rotation.z = PI/2
+		cargo_meshes[team] = box(car,Vector3(0,1.0,1.25),Vector3(1.2,0.7,0.8),Color("#b68a54"))
+		cargo_meshes[team].hide()
 		patch_meshes[team] = box(placeholder,Vector3(0,0.64,-1.96),Vector3(0.65,0.13,0.28),Color("#d5bd77"))
 		patch_meshes[team].hide()
 		attached_bumpers[team] = box(placeholder,Vector3(0,0.45,-1.95),Vector3(1.85,0.25,0.25),Color("#41464c"))
@@ -172,6 +180,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.keycode==KEY_V:
 		chase = not chase
+	elif event.keycode==KEY_G and a.seat<0:
+		session.delivery_local()
 	elif event.keycode==KEY_R and a.seat<0:
 		session.repair_local(true)
 	elif event.keycode==KEY_F and a.seat<0:
@@ -233,6 +243,7 @@ func _process(delta: float) -> void:
 			session.walk_local(x,z,look_yaw,Input.is_physical_key_pressed(KEY_SHIFT))
 	for key in cars:
 		var condition: Dictionary = targets.get(key,{})
+		cargo_meshes[key].visible = condition.get("order",{}).get("loaded",false)
 		var attached: bool = condition.get("bumper_attached",true)
 		var patched: bool = condition.get("patch_ttl",0.0)>0.0
 		patch_meshes[key].visible = patched
@@ -262,3 +273,11 @@ func _process(delta: float) -> void:
 	hud.text = "SQUAD %d | %d km/h | %s | Impacts: %d | Damage: %d%%\nWASD move/drive · Shift run · Mouse look\nE enter/exit · 1-4 seats · V view · Esc lobby" % [team+1,int(absf(speed)*3.6),mode,impacts,int(targets.get(team,{}).get("damage",0.0))]
 
 	hud.text += "\nR recover bumper · F apply patch | Supplies: %d | Patch: %.1fs" % [int(targets.get(team,{}).get("repair_supplies",3)),float(targets.get(team,{}).get("patch_ttl",0.0))]
+
+	var order: Dictionary = targets.get(team,{}).get("order",{})
+	var loaded: bool = order.get("loaded",false)
+	var destination: Vector3 = Drive.DESTINATIONS[int(order.get("destination",0))] if loaded else Drive.DEPOT
+	var rival: Dictionary = targets.get(1-team,{}).get("order",{})
+	hud.text += "\nG load/deliver on foot | %s (%.0f, %.0f) | %.0fs | Score %d : %d" % ["DELIVER" if loaded else "DEPOT",destination.x,destination.z,float(order.get("remaining",0.0)),int(order.get("score",0)),int(rival.get("score",0))]
+	for i in range(delivery_markers.size()):
+		delivery_markers[i].visible = loaded and i==int(order.get("destination",0))

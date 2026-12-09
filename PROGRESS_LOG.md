@@ -111,3 +111,7 @@
 - Baseline 38b03d7 Actions 48217608007 completed success: damage, ENet, eight independent processes and Windows exports. No new manual Windows run.
 - Host validates on-foot teammate, proximity to mount and settled loose part, stationary vehicle, shared stock and active patch. R recovers bumper; F consumes one of three squad supplies for an 18-second temporary damage mitigation; impact destroys patch. Visible patch and replicated stock/timer in HUD. No new assets.
 - Extended deterministic model and actual ENet RPC test with host-positioned fixture. New CI pending; not locally executed. No carried-part animation, repair recipes or two-person simultaneous requirement yet. Next validate CI and add delivery or repeated eight-player stress.
+
+## 2026-12-09 02:00 — competitive delivery loop
+- Verified 2202e89 Actions 48224656088 success including repair, ENet, eight-process suite and Windows exports. No new manual Windows run.
+- Host-owned depot pickup, rotating destinations, 90-second cargo expiry and per-squad score; G requires on-foot teammate and stopped nearby car. Cargo and destination markers plus HUD replicated via existing car snapshots. Added model and ENet fixture tests. New CI pending; no local Godot execution. No physical cargo handling, shared limited depot stock or repeated stress within one run yet. Next verify CI and extend road hazards or repeat stress.

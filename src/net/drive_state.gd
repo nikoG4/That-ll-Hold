@@ -10,6 +10,34 @@ var intents: Dictionary = {}
 const REPAIR_RANGE := 2.8
 const PATCH_DURATION := 18.0
 var supplies: Dictionary = {0:3,1:3}
+# Shared depot and alternating destinations. All scoring is host-owned.
+const DEPOT := Vector3(0,0,12)
+const DESTINATIONS := [Vector3(0,0,-30),Vector3(30,0,0),Vector3(-30,0,0)]
+const DELIVERY_RANGE := 4.0
+var orders: Dictionary = {
+	0: {"loaded":false,"score":0,"destination":0,"remaining":0.0},
+	1: {"loaded":false,"score":0,"destination":0,"remaining":0.0}
+}
+
+func delivery(team: int, avatar: Dictionary) -> bool:
+	if not cars.has(team) or avatar.get("team",-1)!=team or avatar.get("seat",0)!=-1:
+		return false
+	var car: Dictionary = cars[team]
+	var order: Dictionary = orders[team]
+	var pos: Vector3 = avatar.position
+	var car_pos: Vector3 = car.position
+	var zone: Vector3 = DESTINATIONS[order.destination] if order.loaded else DEPOT
+	if not pos.is_finite() or absf(car.speed)>0.5 or pos.distance_to(car_pos)>DELIVERY_RANGE or pos.distance_to(zone)>DELIVERY_RANGE or car_pos.distance_to(zone)>DELIVERY_RANGE:
+		return false
+	if not order.loaded:
+		order.loaded = true
+		order.remaining = 90.0
+	else:
+		order.score += 100+int(ceil(order.remaining))
+		order.loaded = false
+		order.remaining = 0.0
+		order.destination = (int(order.destination)+1)%DESTINATIONS.size()
+	return true
 
 # The host supplies avatar identity, team and position; never trust client coordinates.
 func repair(team: int, avatar: Dictionary, recover: bool) -> bool:
@@ -57,6 +85,11 @@ func tick(delta: float, drivers: Dictionary) -> void:
 				steer = intent.steer
 			else:
 				intents.erase(team)
+		var order: Dictionary = orders[team]
+		if order.loaded:
+			order.remaining = maxf(0.0,float(order.remaining)-delta)
+			if order.remaining<=0.0:
+				order.loaded = false
 		car.patch_ttl = maxf(0.0,float(car.get("patch_ttl",0.0))-delta)
 		var effective_damage := maxf(0.0,float(car.damage)-(35.0 if car.patch_ttl>0.0 else 0.0))
 		var factor := 1.0-clampf(effective_damage/100.0,0.0,0.65)
@@ -87,6 +120,7 @@ func snapshot() -> Dictionary:
 	var result := cars.duplicate(true)
 	for team in result:
 		result[team].repair_supplies = supplies[team]
+		result[team].order = orders[team].duplicate(true)
 	return result
 
 func resolve_car_contact(previous: Dictionary) -> void:

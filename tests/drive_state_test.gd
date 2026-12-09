@@ -95,5 +95,24 @@ func _initialize() -> void:
 	check(fix.repair(0,worker,false),"new patch after expiry")
 	fix.apply_damage(car,3.0,Vector3.LEFT)
 	check(car.patch_ttl==0.0,"impact destroys patch")
+	var job := Drive.new()
+	var worker_job := {"team":0,"seat":-1,"position":Drive.DEPOT}
+	check(not job.delivery(0,worker_job),"remote car cannot load")
+	job.cars[0].position = Drive.DEPOT
+	check(not job.delivery(1,worker_job),"foreign squad cannot load")
+	check(not job.delivery(0,{"team":0,"seat":0,"position":Drive.DEPOT}),"seated worker cannot load")
+	check(job.delivery(0,worker_job),"load at depot")
+	check(not job.delivery(0,worker_job),"duplicate pickup rejected")
+	job.cars[0].position = Drive.DESTINATIONS[0]
+	worker_job.position = Drive.DESTINATIONS[0]
+	check(job.delivery(0,worker_job),"deliver at destination")
+	check(job.orders[0].score==190 and job.orders[1].score==0,"only delivering squad scores")
+	check(not job.delivery(0,worker_job),"duplicate delivery rejected")
+	check(job.orders[0].destination==1,"next destination rotates")
+	job.cars[0].position = Drive.DEPOT
+	worker_job.position = Drive.DEPOT
+	check(job.delivery(0,worker_job),"second pickup")
+	job.tick(91.0,{})
+	check(not job.orders[0].loaded and job.orders[0].score==190,"expired cargo gives no points")
 	print("drive state failures: ",failures)
 	quit(0 if failures == 0 else 1)

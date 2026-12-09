@@ -245,3 +245,21 @@ func _repair_intent(peer: int, recover: bool) -> bool:
 	if not state.players.has(peer) or not avatars.avatars.has(peer):
 		return false
 	return drive.repair(state.players[peer].team,avatars.avatars[peer],recover)
+
+func delivery_local() -> void:
+	if not multiplayer.has_multiplayer_peer():
+		return
+	if multiplayer.is_server():
+		_delivery_intent(1)
+	else:
+		request_delivery.rpc_id(1)
+
+@rpc("any_peer","call_remote","reliable")
+func request_delivery() -> void:
+	if multiplayer.is_server():
+		_delivery_intent(multiplayer.get_remote_sender_id())
+
+func _delivery_intent(peer: int) -> bool:
+	if not state.players.has(peer) or not avatars.avatars.has(peer):
+		return false
+	return drive.delivery(state.players[peer].team,avatars.avatars[peer])

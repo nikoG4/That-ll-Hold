@@ -40,6 +40,11 @@ func _initialize() -> void:
 	check(crash.cars[0].position.distance_to(crash.cars[1].position)>=3.59,"collision prevents overlap")
 	check(crash.cars[0].impacts==1 and crash.cars[1].impacts==1,"one high-speed impact replicated to both")
 	check(crash.cars[0].impact_speed>2.0,"impact speed recorded")
+	check(crash.cars[0].damage>=25.0 and crash.cars[1].damage>=25.0,"impact damages both cars")
+	check(not crash.cars[0].bumper_attached and not crash.cars[1].bumper_attached,"severe impact detaches both bumpers")
+	var damage_snapshot := crash.snapshot()
+	damage_snapshot[0].damage = 0.0
+	check(crash.cars[0].damage>=25.0,"damage snapshot isolated")
 	for i in range(60):
 		crash.submit(1,-1,0,both)
 		crash.submit(2,-1,0,both)
@@ -61,5 +66,15 @@ func _initialize() -> void:
 		side.submit(1,-1,0,both)
 		side.tick(1.0/60.0,both)
 	check(side.cars[0].position.distance_to(side.cars[1].position)>4.0,"reverse separates after side contact")
+	var mild := Drive.new()
+	mild.apply_damage(mild.cars[0],3.0,Vector3.LEFT)
+	check(mild.cars[0].bumper_attached and mild.cars[0].damage==9.0,"mild impact keeps bumper")
+	mild.apply_damage(mild.cars[0],8.0,Vector3.LEFT)
+	var part_start: Vector3 = mild.cars[0].bumper_position
+	for i in range(120):
+		mild.tick(1.0/60.0,{})
+	check(not mild.cars[0].bumper_attached,"cumulative damage detaches")
+	check(mild.cars[0].bumper_position.distance_to(part_start)>0.5,"loose part moves independently")
+	check(absf(mild.cars[0].bumper_position.y-0.18)<0.01,"loose part settles on ground")
 	print("drive state failures: ",failures)
 	quit(0 if failures == 0 else 1)

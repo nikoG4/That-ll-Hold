@@ -3,8 +3,8 @@ extends RefCounted
 const CAR_RADIUS := 1.8
 const IMPACT_THRESHOLD := 2.0
 var cars: Dictionary = {
-	0: {"position": Vector3(-4,0,3), "yaw": 0.0, "speed": 0.0, "impacts": 0, "impact_speed": 0.0},
-	1: {"position": Vector3(4,0,3), "yaw": 0.0, "speed": 0.0, "impacts": 0, "impact_speed": 0.0}
+	0: {"position": Vector3(-4,0,3), "yaw": 0.0, "speed": 0.0, "impacts": 0, "impact_speed": 0.0, "damage": 0.0, "bumper_attached": true, "bumper_position": Vector3.ZERO, "bumper_velocity": Vector3.ZERO},
+	1: {"position": Vector3(4,0,3), "yaw": 0.0, "speed": 0.0, "impacts": 0, "impact_speed": 0.0, "damage": 0.0, "bumper_attached": true, "bumper_position": Vector3.ZERO, "bumper_velocity": Vector3.ZERO}
 }
 var intents: Dictionary = {}
 func submit(peer: int, throttle: float, steer: float, drivers: Dictionary) -> bool:
@@ -31,7 +31,21 @@ func tick(delta: float, drivers: Dictionary) -> void:
 				steer = intent.steer
 			else:
 				intents.erase(team)
-		car.speed = move_toward(float(car.speed), throttle * (13.0 if throttle >= 0 else 5.0), 7.0 * delta)
+		var factor := 1.0-clampf(float(car.damage)/100.0,0.0,0.65)
+		car.speed = move_toward(float(car.speed), throttle * (13.0 if throttle >= 0 else 5.0)*factor, 7.0 * delta)
+		if not car.bumper_attached:
+			var velocity: Vector3 = car.bumper_velocity
+			var part: Vector3 = car.bumper_position
+			velocity.y -= 9.8*delta
+			part += velocity*delta
+			if part.y < 0.18:
+				part.y = 0.18
+				velocity.y = 0.0
+				velocity = velocity.move_toward(Vector3.ZERO,5.0*delta)
+			part.x = clampf(part.x,-43.0,43.0)
+			part.z = clampf(part.z,-43.0,43.0)
+			car.bumper_position = part
+			car.bumper_velocity = velocity
 		car.yaw = wrapf(float(car.yaw) + steer * delta * 1.6 * clampf(absf(car.speed)/3.0,0,1) * signf(car.speed),-PI,PI)
 		var pos: Vector3 = car.position
 		pos += Vector3(0,0,-1).rotated(Vector3.UP,car.yaw) * car.speed * delta
@@ -76,3 +90,13 @@ func resolve_car_contact(previous: Dictionary) -> void:
 		for car in [a,b]:
 			car.impacts = int(car.get("impacts",0))+1
 			car.impact_speed = closing
+		apply_damage(a,closing,normal)
+		apply_damage(b,closing,-normal)
+
+func apply_damage(car: Dictionary, closing: float, outward: Vector3) -> void:
+	car.damage = minf(100.0,float(car.damage)+closing*3.0)
+	if car.bumper_attached and float(car.damage)>=25.0:
+		car.bumper_attached = false
+		var position: Vector3 = car.position
+		car.bumper_position = position+Vector3(0,0.6,-1.9).rotated(Vector3.UP,float(car.yaw))
+		car.bumper_velocity = outward*minf(closing*0.35,6.0)+Vector3.UP*2.5

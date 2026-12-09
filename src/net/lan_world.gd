@@ -7,6 +7,8 @@ var cars: Dictionary = {}
 var targets: Dictionary = {}
 var imported_cars: Dictionary = {}
 var placeholder_cars: Dictionary = {}
+var attached_bumpers: Dictionary = {}
+var loose_bumpers: Dictionary = {}
 var camera: Camera3D
 var hud: Label
 var canvas: CanvasLayer
@@ -72,6 +74,10 @@ func _ready() -> void:
 				placeholder.add_child(wheel)
 				wheel.position = Vector3(x,0.43,z)
 				wheel.rotation.z = PI/2
+		attached_bumpers[team] = box(placeholder,Vector3(0,0.45,-1.95),Vector3(1.85,0.25,0.25),Color("#41464c"))
+		var loose := box(self,Vector3.ZERO,Vector3(1.85,0.25,0.25),Color("#41464c"))
+		loose.hide()
+		loose_bumpers[team] = loose
 		var imported := Node3D.new()
 		car.add_child(imported)
 		if Assets.mount(imported,"vehicle",Vector3(0,0.85,0),Vector3(1.9,1.7,3.8)):
@@ -101,7 +107,7 @@ func _ready() -> void:
 	session.avatars_changed.connect(apply_avatars)
 	apply_avatars(session.latest_avatars)
 
-func box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> void:
+func box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = size
@@ -111,6 +117,7 @@ func box(parent: Node3D, pos: Vector3, size: Vector3, color: Color) -> void:
 	node.material_override = mat
 	parent.add_child(node)
 	node.position = pos
+	return node
 
 func apply_snapshot(value: Dictionary) -> void:
 	targets = value.duplicate(true)
@@ -217,8 +224,15 @@ func _process(delta: float) -> void:
 			var x := float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A))
 			var z := float(Input.is_physical_key_pressed(KEY_S))-float(Input.is_physical_key_pressed(KEY_W))
 			session.walk_local(x,z,look_yaw,Input.is_physical_key_pressed(KEY_SHIFT))
-	for key in imported_cars:
-		var use_proxy: bool = key != team or seat<0 or chase
+	for key in cars:
+		var condition: Dictionary = targets.get(key,{})
+		var attached: bool = condition.get("bumper_attached",true)
+		attached_bumpers[key].visible = attached
+		loose_bumpers[key].visible = not attached
+		loose_bumpers[key].position = condition.get("bumper_position",Vector3.ZERO)
+		if not imported_cars.has(key):
+			continue
+		var use_proxy: bool = attached and (key != team or seat<0 or chase)
 		imported_cars[key].visible = use_proxy
 		placeholder_cars[key].visible = not use_proxy
 	var own: Node3D = cars[team]
@@ -236,4 +250,4 @@ func _process(delta: float) -> void:
 	var speed: float = targets.get(team,{}).get("speed",0.0)
 	var mode := "ON FOOT" if seat<0 else ("DRIVER" if is_driver else "PASSENGER "+str(seat))
 	var impacts: int = targets.get(team,{}).get("impacts",0)
-	hud.text = "SQUAD %d | %d km/h | %s | Impacts: %d\nWASD move/drive · Shift run · Mouse look\nE enter/exit · 1-4 seats · V view · Esc lobby" % [team+1,int(absf(speed)*3.6),mode,impacts]
+	hud.text = "SQUAD %d | %d km/h | %s | Impacts: %d | Damage: %d%%\nWASD move/drive · Shift run · Mouse look\nE enter/exit · 1-4 seats · V view · Esc lobby" % [team+1,int(absf(speed)*3.6),mode,impacts,int(targets.get(team,{}).get("damage",0.0))]

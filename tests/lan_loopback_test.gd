@@ -76,6 +76,10 @@ func run_test() -> void:
 		if client.latest_cars.size() == 2:
 			check(client.latest_cars[0].position.z < 2.0, "host drives car zero")
 			check(client.latest_cars[1].position.z < 2.0, "client drives car one")
+		# Inject a deterministic host-side impact, then verify actual ENet replication.
+		host.drive.apply_damage(host.drive.cars[1],12.0,Vector3.RIGHT)
+		check(await wait_for(func(): return not client.latest_cars.get(1,{}).get("bumper_attached",true)), "detached bumper replicated over ENet")
+		check(float(client.latest_cars.get(1,{}).get("damage",0.0))>=36.0,"host damage replicated")
 		client.stop()
 		check(await wait_for(func(): return not host.state.players.has(id)), "disconnect observed")
 		check(host.state.drivers[1] == 0, "disconnect frees seat")

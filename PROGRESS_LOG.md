@@ -101,3 +101,8 @@
 - Driver ownership now carries a server-generated epoch on every claim/release/disconnect; command sequence must increase within the current epoch. Reject stale/duplicate/future grant packets and nonfinite input. Release clears the old drive intent immediately, without waiting for physics.
 - Extended state unit tests, real two-peer ENet RPC test and lateral contact/reverse regression. Existing full diagnostic remains unchanged. New checks pending CI; no local Godot binary available in this environment.
 - Next: verify this commit's CI and implement host collision damage/replicated detachable parts; continue independent work during CI. Keep existing green artifact as fallback.
+
+## 2026-12-09 00:00 — authoritative collision damage and loose bumpers
+- Previous SHA 53a57c1: Actions 48210312199 completed success, including seat-generation tests, side contact, ENet and eight-process suite, Windows exports. No new manual Windows validation.
+- Host impacts accumulate damage, reduce maximum drive speed and detach a bumper at 25 damage. Host integrates loose bumper gravity, ground friction and bounds; snapshots replicate position and attachment. LAN HUD shows damage; damaged cars use separable procedural mesh instead of intact imported mesh.
+- Added deterministic damage/settling tests and actual ENet snapshot replication test with host-injected damage (not a network-driven collision). New CI pending. No local Godot execution. No pickup, repair or loose-part collision yet. Next implement authoritative cooperative recovery/repair and repeat eight-process stress.

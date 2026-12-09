@@ -2,6 +2,13 @@ extends RefCounted
 ## Host-only arcade motion, independent of visual nodes.
 const CAR_RADIUS := 1.8
 const IMPACT_THRESHOLD := 2.0
+# Roadside barriers and potholes share geometry with the client renderer.
+# Keep spawn, depot, delivery pads and the central diagnostic corridor clear.
+const BARRIERS := [Vector3(-8,0,-22),Vector3(8,0,-22),Vector3(22,0,8),Vector3(-22,0,-8)]
+const BARRIER_RADIUS := 1.1
+const POTHOLES := [Vector3(2.8,0,-21),Vector3(21,0,-2.8),Vector3(-21,0,2.8)]
+const POTHOLE_RADIUS := 1.15
+var pothole_contacts: Dictionary = {0:[],1:[]}
 var cars: Dictionary = {
 	0: {"position": Vector3(-4,0,3), "yaw": 0.0, "speed": 0.0, "impacts": 0, "impact_speed": 0.0, "damage": 0.0, "bumper_attached": true, "bumper_position": Vector3.ZERO, "bumper_velocity": Vector3.ZERO},
 	1: {"position": Vector3(4,0,3), "yaw": 0.0, "speed": 0.0, "impacts": 0, "impact_speed": 0.0, "damage": 0.0, "bumper_attached": true, "bumper_position": Vector3.ZERO, "bumper_velocity": Vector3.ZERO}
@@ -90,6 +97,7 @@ func tick(delta: float, drivers: Dictionary) -> void:
 			order.remaining = maxf(0.0,float(order.remaining)-delta)
 			if order.remaining<=0.0:
 				order.loaded = false
+		car.road_jolt = maxf(0.0,float(car.get("road_jolt",0.0))-delta)
 		car.patch_ttl = maxf(0.0,float(car.get("patch_ttl",0.0))-delta)
 		var effective_damage := maxf(0.0,float(car.damage)-(35.0 if car.patch_ttl>0.0 else 0.0))
 		var factor := 1.0-clampf(effective_damage/100.0,0.0,0.65)
@@ -114,7 +122,55 @@ func tick(delta: float, drivers: Dictionary) -> void:
 		if bounded != pos:
 			car.speed = 0.0
 		car.position = bounded
+		resolve_road_contact(car,previous[team])
 	resolve_car_contact(previous)
+	for team in cars:
+		resolve_potholes(team,previous[team])
+
+func segment_distance(start: Vector3, finish: Vector3, center: Vector3) -> float:
+	var motion := finish-start
+	var t := 0.0
+	if motion.length_squared()>0.0000001:
+		t = clampf((center-start).dot(motion)/motion.length_squared(),0.0,1.0)
+	return (start+motion*t).distance_to(center)
+
+func resolve_road_contact(car: Dictionary, start: Vector3) -> void:
+	var finish: Vector3 = car.position
+	for center in BARRIERS:
+		var radius := CAR_RADIUS+BARRIER_RADIUS
+		if segment_distance(start,finish,center)>=radius:
+			continue
+		var offset: Vector3 = start-center
+		if offset.length()<radius and finish.distance_to(center)>offset.length():
+			continue
+		var normal := offset.normalized() if offset.length()>0.001 else Vector3.LEFT
+		var velocity := Vector3(0,0,-1).rotated(Vector3.UP,float(car.yaw))*float(car.speed)
+		var closing := maxf(0.0,-velocity.dot(normal))
+		car.position = start
+		car.speed = 0.0
+		if closing>=IMPACT_THRESHOLD:
+			car.impacts += 1
+			car.impact_speed = closing
+			apply_damage(car,closing,normal)
+		return
+
+func resolve_potholes(team: int, start: Vector3) -> void:
+	var car: Dictionary = cars[team]
+	var finish: Vector3 = car.position
+	var contacts: Array = []
+	for i in range(POTHOLES.size()):
+		var center: Vector3 = POTHOLES[i]
+		if finish.distance_to(center)<=POTHOLE_RADIUS:
+			contacts.append(i)
+		if i in pothole_contacts[team] or segment_distance(start,finish,center)>POTHOLE_RADIUS:
+			continue
+		var speed := absf(float(car.speed))
+		if speed>3.0:
+			car.speed *= 0.55
+			car.road_jolt = 0.4
+			car.pothole_hits = int(car.get("pothole_hits",0))+1
+			apply_damage(car,speed*0.35,Vector3.UP)
+	pothole_contacts[team] = contacts
 
 func snapshot() -> Dictionary:
 	var result := cars.duplicate(true)

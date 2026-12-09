@@ -52,7 +52,32 @@ func _ready() -> void:
 	box(self,Drive.DEPOT+Vector3(0,0.12,0),Vector3(6,0.12,6),Color("#d6b74d"))
 	for destination in Drive.DESTINATIONS:
 		delivery_markers.append(box(self,destination+Vector3(0,0.12,0),Vector3(6,0.12,6),Color("#6bba76")))
-	# No solid obstacles yet: the host currently enforces only map bounds.
+	# Original procedural meshes; collision and damage are resolved by the host.
+	for center in Drive.BARRIERS:
+		var barrier := MeshInstance3D.new()
+		var cylinder := CylinderMesh.new()
+		cylinder.top_radius = Drive.BARRIER_RADIUS
+		cylinder.bottom_radius = Drive.BARRIER_RADIUS
+		cylinder.height = 0.85
+		barrier.mesh = cylinder
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color("#a85c32")
+		barrier.material_override = material
+		add_child(barrier)
+		barrier.position = center+Vector3.UP*0.425
+		box(self,center+Vector3.UP*0.9,Vector3(1.5,0.12,0.3),Color("#f4d77b"))
+	for center in Drive.POTHOLES:
+		var hole := MeshInstance3D.new()
+		var disk := CylinderMesh.new()
+		disk.top_radius = Drive.POTHOLE_RADIUS
+		disk.bottom_radius = Drive.POTHOLE_RADIUS
+		disk.height = 0.025
+		hole.mesh = disk
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color("#34383b")
+		hole.material_override = material
+		add_child(hole)
+		hole.position = center+Vector3.UP*0.09
 	for team in [0,1]:
 		var car := Node3D.new()
 		add_child(car)
@@ -267,6 +292,9 @@ func _process(delta: float) -> void:
 		var offset: Vector3 = Vector3(-0.42 if seat%2==0 else 0.42,1.55,-0.28 if seat<2 else 0.55)
 		camera.global_position = own.to_global(offset)
 		camera.rotation = Vector3(look_pitch,own.rotation.y+look_yaw,0)
+	if seat>=0:
+		var jolt: float = targets.get(team,{}).get("road_jolt",0.0)
+		camera.position.y += sin(jolt*35.0)*jolt*0.25
 	var speed: float = targets.get(team,{}).get("speed",0.0)
 	var mode := "ON FOOT" if seat<0 else ("DRIVER" if is_driver else "PASSENGER "+str(seat))
 	var impacts: int = targets.get(team,{}).get("impacts",0)
@@ -279,5 +307,6 @@ func _process(delta: float) -> void:
 	var destination: Vector3 = Drive.DESTINATIONS[int(order.get("destination",0))] if loaded else Drive.DEPOT
 	var rival: Dictionary = targets.get(1-team,{}).get("order",{})
 	hud.text += "\nG load/deliver on foot | %s (%.0f, %.0f) | %.0fs | Score %d : %d" % ["DELIVER" if loaded else "DEPOT",destination.x,destination.z,float(order.get("remaining",0.0)),int(order.get("score",0)),int(rival.get("score",0))]
+	hud.text += "\nPothole hits: %d" % int(targets.get(team,{}).get("pothole_hits",0))
 	for i in range(delivery_markers.size()):
 		delivery_markers[i].visible = loaded and i==int(order.get("destination",0))

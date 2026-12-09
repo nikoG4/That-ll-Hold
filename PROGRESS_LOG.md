@@ -115,3 +115,8 @@
 ## 2026-12-09 02:00 — competitive delivery loop
 - Verified 2202e89 Actions 48224656088 success including repair, ENet, eight-process suite and Windows exports. No new manual Windows run.
 - Host-owned depot pickup, rotating destinations, 90-second cargo expiry and per-squad score; G requires on-foot teammate and stopped nearby car. Cargo and destination markers plus HUD replicated via existing car snapshots. Added model and ENet fixture tests. New CI pending; no local Godot execution. No physical cargo handling, shared limited depot stock or repeated stress within one run yet. Next verify CI and extend road hazards or repeat stress.
+
+## 2026-12-09 03:00 — authoritative road hazards
+- Verified 834bb95 Actions 48232217567 success, including ENet delivery, eight-process combined suite and Windows exports. No new manual Windows run.
+- Added four solid roadside barriers with swept circle contact, impact damage and reverse escape; three potholes with swept entry detection, speed loss, damage, replicated count and camera jolt. Original procedural meshes share host coordinates. Central diagnostic corridor kept clear by design, not yet verified by new CI.
+- Added deterministic barrier and pothole regressions to existing drive test. New CI pending; no local Godot execution. Potholes are flat visual proxies, not suspension geometry; barriers do not block pedestrians yet. Next verify CI and repeat eight-player stress or add pedestrian collision.

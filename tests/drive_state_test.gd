@@ -114,5 +114,30 @@ func _initialize() -> void:
 	check(job.delivery(0,worker_job),"second pickup")
 	job.tick(91.0,{})
 	check(not job.orders[0].loaded and job.orders[0].score==190,"expired cargo gives no points")
+	var road := Drive.new()
+	var barrier: Vector3 = Drive.BARRIERS[0]
+	var vehicle: Dictionary = road.cars[0]
+	vehicle.position = barrier+Vector3(0,0,6)
+	vehicle.speed = 10.0
+	for i in range(60):
+		road.submit(1,1,0,both)
+		road.tick(1.0/60.0,both)
+	check(vehicle.position.distance_to(barrier)>=Drive.CAR_RADIUS+Drive.BARRIER_RADIUS-0.01,"barrier prevents overlap")
+	check(vehicle.impacts==1 and vehicle.damage>0.0,"barrier impact damages car once")
+	for i in range(60):
+		road.submit(1,-1,0,both)
+		road.tick(1.0/60.0,both)
+	check(vehicle.position.distance_to(barrier)>3.5,"reverse escapes barrier")
+	var hole: Vector3 = Drive.POTHOLES[0]
+	var bump := Drive.new()
+	var bcar: Dictionary = bump.cars[0]
+	bcar.position = hole+Vector3(0,0,3)
+	bcar.speed = 10.0
+	for i in range(60):
+		bump.submit(1,1,0,both)
+		bump.tick(1.0/60.0,both)
+	check(bcar.get("pothole_hits",0)==1 and bcar.damage>0.0,"pothole damages once per crossing")
+	check(bump.snapshot()[0].get("pothole_hits",0)==1,"pothole count replicated in snapshot")
+	check(bump.segment_distance(hole+Vector3(0,0,10),hole-Vector3(0,0,10),hole)<0.01,"sweep detects high-speed crossing")
 	print("drive state failures: ",failures)
 	quit(0 if failures == 0 else 1)

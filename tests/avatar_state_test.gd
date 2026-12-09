@@ -45,5 +45,15 @@ func _initialize() -> void:
 	check(a.submit(3,1,0,0,true),"barrier walk accepted")
 	a.tick(0.3,d.cars)
 	check(a.avatars[3].position.distance_to(center)>=1.45,"host walking cannot enter barrier")
+	var vehicle_center: Vector3 = d.cars[0].position
+	var approach := vehicle_center+Vector3(-5,0,0)
+	var contact := a.walk_contact(approach,vehicle_center+Vector3(5,0,0),d.cars)
+	check(contact.distance_to(vehicle_center)>=2.15 and contact.x<vehicle_center.x,"pedestrian cannot cross parked vehicle")
+	check(a.walk_contact(contact,approach,d.cars).distance_to(approach)<0.01,"pedestrian retreats from vehicle")
+	a.avatars[3].position = vehicle_center+Vector3(2.3,0,0)
+	d.cars[0].speed = 3.0
+	check(not a.can_board(3,0,1,d.cars),"nearby moving vehicle rejects boarding")
+	d.cars[0].speed = 0.0
+	check(a.can_board(3,0,1,d.cars),"nearby stopped vehicle permits boarding")
 	print("avatar state failures: ",failures)
 	quit(0 if failures==0 else 1)

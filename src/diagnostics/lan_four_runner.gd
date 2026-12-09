@@ -232,11 +232,41 @@ func worker() -> void:
 		check("passenger exits",await wait_for(func(): return local_avatar().get("seat",0)==-1))
 	var abandoned: Vector3 = local_avatar().get("position",Vector3.ZERO)
 	check("exit barrier",await phase("exited"))
-	await drive_for(2.0,0.5,0.0,"abandon")
+	# Isolate the boarding regression from the preceding damaged-car stress:
+	# require an actual out-of-range or moving fixture before sending the RPC.
+	var abandon_deadline := Time.get_ticks_msec()+6000
+	var unsafe := false
+	while Time.get_ticks_msec()<abandon_deadline:
+		if slot<2:
+			var c := team_car(team)
+			var pos: Vector3 = c.get("position",Vector3.ZERO)
+			# Reverse away from a wall rather than repeatedly driving into it.
+			var forward := Vector3(0,0,-1).rotated(Vector3.UP,float(c.get("yaw",0.0)))
+			var throttle := -0.8 if (pos+forward*5.0).abs().x>40.0 or (pos+forward*5.0).abs().z>40.0 else 0.8
+			session.drive_local(throttle,0.0)
+		else:
+			var c := team_car(team)
+			var pos: Vector3 = c.get("position",Vector3.ZERO)
+			if pos.distance_to(abandoned)>4.0:
+				unsafe = true
+				save("abandon-far-%d.json"%slot,{"distance":pos.distance_to(abandoned)})
+		sample("abandon")
+		var all_far := true
+		for i in range(2,player_count):
+			if read("abandon-far-%d.json"%i).is_empty():
+				all_far = false
+		if all_far:
+			break
+		await get_tree().create_timer(0.1).timeout
+	check("abandon distance fixture",unsafe if slot>=2 else true)
+	await drive_for(2.0,0.0,0.0,"abandon_brake")
+	check("abandon stopped barrier",await phase("abandon_stopped"))
 	if slot>=2:
 		check("abandoned passenger remains",local_avatar().get("position",Vector3.ZERO).distance_to(abandoned)<0.15)
+		var distance: float = abandoned.distance_to(team_car(team).get("position",Vector3.ZERO))
+		check("reboard request is out of range",distance>3.2)
 		session.seat_local(team,seat)
-		await get_tree().create_timer(0.3).timeout
+		await get_tree().create_timer(0.5).timeout
 		check("cannot reboard at distance or speed",local_avatar().get("seat",0)==-1)
 	await drive_for(2.0,0.0,0.0,"stop again")
 	check("reconnect barrier",await phase("reconnect"))

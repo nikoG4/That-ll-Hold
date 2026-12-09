@@ -45,3 +45,5 @@ M3 road hazards: host sweeps car motion against fixed circular barriers and poth
 QA checkpoint: combined diagnostic now launches two independent eight-peer impaired-network suites sequentially, with separate report directories and strict CI checks for each. Persistent shader cache disabled to address concurrent GLES3 cache read failure; no error filtering relaxed. Pending CI.
 
 Pedestrian barrier checkpoint: host sweeps on-foot movement against shared roadside barrier circles; seated avatars unchanged. Recovery diagnostic now requires each observer to record reverse speed below -0.5 within a bounded four-second window while drivers continue sending, rather than a single 1.2-second sample. This is a revised latency budget, not proof of the original timing target.
+
+Pedestrian movement now also sweeps against vehicle circles; no pedestrian impact damage or moving-car push yet. Boarding diagnostic requires measured distance before testing rejection, rather than assuming a fixed drive duration produces distance.

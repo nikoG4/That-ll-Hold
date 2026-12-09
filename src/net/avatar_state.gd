@@ -90,17 +90,22 @@ func tick(delta: float, cars: Dictionary) -> void:
 		var direction := Vector3(axes.x,0,axes.y).rotated(Vector3.UP,a.yaw)
 		var pos: Vector3 = a.position+direction*delta*(RUN_SPEED if intent.run else WALK_SPEED)
 		var bounded := Vector3(clampf(pos.x,-42,42),0,clampf(pos.z,-42,42))
-		a.position = walk_contact(a.position,bounded)
+		a.position = walk_contact(a.position,bounded,cars)
 
 # Sweep against the same solid roadside barriers as vehicles.
-func walk_contact(start: Vector3, finish: Vector3) -> Vector3:
+func walk_contact(start: Vector3, finish: Vector3, cars: Dictionary = {}) -> Vector3:
 	var motion := finish-start
 	if motion.length_squared()<0.0000001:
 		return start
 	var fraction := 1.0
+	var obstacles: Array = []
 	for center in Road.BARRIERS:
-		var offset: Vector3 = start-center
-		var radius := Road.BARRIER_RADIUS+BODY_RADIUS
+		obstacles.append({"center":center,"radius":Road.BARRIER_RADIUS})
+	for car in cars.values():
+		obstacles.append({"center":car.position,"radius":Road.CAR_RADIUS})
+	for obstacle in obstacles:
+		var offset: Vector3 = start-obstacle.center
+		var radius: float = obstacle.radius+BODY_RADIUS
 		var b := offset.dot(motion)
 		var c := offset.length_squared()-radius*radius
 		if c<=0.0:

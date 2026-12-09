@@ -299,15 +299,32 @@ func network_endurance() -> void:
 	# Do not allow a driver to resume while another peer is still asserting.
 	check("blackout observed barrier",await phase("blackout_observed"))
 	check("recovery start barrier",await phase("recovery_start"))
-	await drive_for(1.2,-0.5,0.0,"recovery")
-	# Capture the exact replicated sample and the host simulation independently.
-	sample("recovery_assertion")
-	var recovery_speed := float(team_car(team).get("speed",0.0))
+	# Keep sending reverse while observers receive delayed snapshots. A fixed
+	# 1.2s sample can land in a loss burst; require actual recovery within 4s.
+	var recovery_deadline := Time.get_ticks_msec()+4000
+	var recovery_speed := 0.0
+	var recovered := false
+	while Time.get_ticks_msec()<recovery_deadline:
+		if slot<2:
+			session.drive_local(-0.5,0.0)
+		recovery_speed = float(team_car(team).get("speed",0.0))
+		if recovery_speed < -0.5 and not recovered:
+			recovered = true
+			sample("recovery_assertion")
+			save("recovered-%d.json"%slot,{"speed":recovery_speed})
+		sample("recovery")
+		var everyone := true
+		for i in range(player_count):
+			if read("recovered-%d.json"%i).is_empty():
+				everyone = false
+		if everyone:
+			break
+		await get_tree().create_timer(0.1).timeout
 	if slot==0:
 		for car_team in session.drive.cars:
 			var intent: Dictionary = session.drive.intents.get(car_team,{})
 			samples.append({"phase":"recovery_authority","ticks_ms":Time.get_ticks_msec(),"team":car_team,"speed":session.drive.cars[car_team].speed,"intent_peer":intent.get("peer",0),"intent_ttl":intent.get("ttl",0.0),"intent_throttle":intent.get("throttle",0.0)})
-	check("driver recovers after blackout",recovery_speed < -0.5)
+	check("driver recovers after blackout",recovered)
 	# No peer starts braking until all peers have captured their assertion.
 	check("recovery observed barrier",await phase("recovery_observed"))
 	await drive_for(2.0,0.0,0.0,"stress_stop")

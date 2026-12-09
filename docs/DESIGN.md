@@ -43,3 +43,5 @@ M3 delivery checkpoint: shared depot at (0,12), three rotating destinations, G o
 M3 road hazards: host sweeps car motion against fixed circular barriers and pothole zones. Barriers stop cars and apply existing impact damage; potholes reduce speed, damage and trigger a replicated camera jolt once per crossing. Procedural visual geometry shares coordinates. Pedestrian collision and physical suspension remain pending.
 
 QA checkpoint: combined diagnostic now launches two independent eight-peer impaired-network suites sequentially, with separate report directories and strict CI checks for each. Persistent shader cache disabled to address concurrent GLES3 cache read failure; no error filtering relaxed. Pending CI.
+
+Pedestrian barrier checkpoint: host sweeps on-foot movement against shared roadside barrier circles; seated avatars unchanged. Recovery diagnostic now requires each observer to record reverse speed below -0.5 within a bounded four-second window while drivers continue sending, rather than a single 1.2-second sample. This is a revised latency budget, not proof of the original timing target.

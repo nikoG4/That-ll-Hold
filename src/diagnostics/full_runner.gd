@@ -30,6 +30,10 @@ func run() -> void:
 		{"name":"lan-four","scene":"res://lan_four_diagnostic.tscn","flags":["--four-output"]},
 		{"name":"lan-eight-stress","scene":"res://lan_four_diagnostic.tscn","flags":["--four-output"],"extra":["--players","8","--network-stress"]}
 	]
+	# Independent second eight-peer run: fresh processes, ports and reports.
+	var repeat: Dictionary = suites[3].duplicate(true)
+	repeat.name = "lan-eight-stress-repeat"
+	suites.append(repeat)
 	for suite in suites:
 		status.text = "Running diagnostics: "+suite.name+"\nDo not use controls. Reports are saved locally."
 		var child_args := PackedStringArray()

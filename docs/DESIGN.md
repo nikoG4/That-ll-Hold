@@ -41,3 +41,5 @@ M2 cooperative repair checkpoint: any on-foot squad member can recover a settled
 M3 delivery checkpoint: shared depot at (0,12), three rotating destinations, G on foot near stopped own car to load/deliver, 90s deadline, 100 points plus remaining seconds. Independent squad scores and cargo visual replicated in car snapshots. Cargo is secured, not a rigid body; depot stock unlimited. Host validates positions and ownership.
 
 M3 road hazards: host sweeps car motion against fixed circular barriers and pothole zones. Barriers stop cars and apply existing impact damage; potholes reduce speed, damage and trigger a replicated camera jolt once per crossing. Procedural visual geometry shares coordinates. Pedestrian collision and physical suspension remain pending.
+
+QA checkpoint: combined diagnostic now launches two independent eight-peer impaired-network suites sequentially, with separate report directories and strict CI checks for each. Persistent shader cache disabled to address concurrent GLES3 cache read failure; no error filtering relaxed. Pending CI.

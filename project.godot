@@ -14,3 +14,6 @@ window/stretch/mode="canvas_items"
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+
+# Multiple diagnostic processes must not race on GLES3 shader cache files.
+shader_compiler/shader_cache/enabled=false

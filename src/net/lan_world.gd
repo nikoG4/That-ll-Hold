@@ -46,9 +46,11 @@ func _ready() -> void:
 		if i != 0:
 			box(self,Vector3(0,0.09,i*9),Vector3(0.18,0.02,3),Color("#e6cb8b"))
 			box(self,Vector3(i*9,0.09,0),Vector3(3,0.02,0.18),Color("#e6cb8b"))
-	for i in range(3):
-		Assets.mount(self,"house",Vector3(-14,1.5,-18+i*14),Vector3(6,3,6))
-		Assets.mount(self,"shop",Vector3(14,1.5,-18+i*14),Vector3(6,3,6))
+	for center in Drive.BUILDINGS:
+		var kind := "house" if center.x<0.0 else "shop"
+		if not Assets.mount(self,kind,center+Vector3.UP*1.5,Vector3(6,3,6)):
+			box(self,center+Vector3.UP*1.5,Vector3(6,3,6),Color("#d8b99a"))
+			box(self,center+Vector3.UP*3.1,Vector3(6.3,0.3,6.3),Color("#855e4b"))
 	box(self,Drive.DEPOT+Vector3(0,0.12,0),Vector3(6,0.12,6),Color("#d6b74d"))
 	for destination in Drive.DESTINATIONS:
 		delivery_markers.append(box(self,destination+Vector3(0,0.12,0),Vector3(6,0.12,6),Color("#6bba76")))

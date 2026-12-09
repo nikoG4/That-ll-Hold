@@ -47,3 +47,5 @@ QA checkpoint: combined diagnostic now launches two independent eight-peer impai
 Pedestrian barrier checkpoint: host sweeps on-foot movement against shared roadside barrier circles; seated avatars unchanged. Recovery diagnostic now requires each observer to record reverse speed below -0.5 within a bounded four-second window while drivers continue sending, rather than a single 1.2-second sample. This is a revised latency budget, not proof of the original timing target.
 
 Pedestrian movement now also sweeps against vehicle circles; no pedestrian impact damage or moving-car push yet. Boarding diagnostic requires measured distance before testing rejection, rather than assuming a fixed drive duration produces distance.
+
+Building checkpoint: six visible lots share conservative 3m circular host collision footprints for vehicles and pedestrians; vehicle impacts use existing damage rules. Procedural fallback buildings preserve visible obstacles if imported assets are absent. Exact mesh collision is not implemented.

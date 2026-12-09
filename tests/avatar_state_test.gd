@@ -55,5 +55,10 @@ func _initialize() -> void:
 	check(not a.can_board(3,0,1,d.cars),"nearby moving vehicle rejects boarding")
 	d.cars[0].speed = 0.0
 	check(a.can_board(3,0,1,d.cars),"nearby stopped vehicle permits boarding")
+	var building: Vector3 = Drive.BUILDINGS[0]
+	var outside := building+Vector3(0,0,-6)
+	var wall := a.walk_contact(outside,building+Vector3(0,0,6))
+	check(wall.distance_to(building)>=3.35 and wall.z<building.z,"pedestrian cannot cross building")
+	check(a.walk_contact(wall,outside).distance_to(outside)<0.01,"pedestrian retreats from building")
 	print("avatar state failures: ",failures)
 	quit(0 if failures==0 else 1)

@@ -6,6 +6,9 @@ const IMPACT_THRESHOLD := 2.0
 # Keep spawn, depot, delivery pads and the central diagnostic corridor clear.
 const BARRIERS := [Vector3(-8,0,-22),Vector3(8,0,-22),Vector3(22,0,8),Vector3(-22,0,-8)]
 const BARRIER_RADIUS := 1.1
+# Conservative circular footprints inside the six visible 6m building lots.
+const BUILDINGS := [Vector3(-14,0,-18),Vector3(-14,0,-4),Vector3(-14,0,10),Vector3(14,0,-18),Vector3(14,0,-4),Vector3(14,0,10)]
+const BUILDING_RADIUS := 3.0
 const POTHOLES := [Vector3(2.8,0,-21),Vector3(21,0,-2.8),Vector3(-21,0,2.8)]
 const POTHOLE_RADIUS := 1.15
 var pothole_contacts: Dictionary = {0:[],1:[]}
@@ -136,8 +139,8 @@ func segment_distance(start: Vector3, finish: Vector3, center: Vector3) -> float
 
 func resolve_road_contact(car: Dictionary, start: Vector3) -> void:
 	var finish: Vector3 = car.position
-	for center in BARRIERS:
-		var radius := CAR_RADIUS+BARRIER_RADIUS
+	for center in BARRIERS+BUILDINGS:
+		var radius := CAR_RADIUS+(BUILDING_RADIUS if center in BUILDINGS else BARRIER_RADIUS)
 		if segment_distance(start,finish,center)>=radius:
 			continue
 		var offset: Vector3 = start-center

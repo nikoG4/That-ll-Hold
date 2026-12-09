@@ -101,6 +101,8 @@ func walk_contact(start: Vector3, finish: Vector3, cars: Dictionary = {}) -> Vec
 	var obstacles: Array = []
 	for center in Road.BARRIERS:
 		obstacles.append({"center":center,"radius":Road.BARRIER_RADIUS})
+	for center in Road.BUILDINGS:
+		obstacles.append({"center":center,"radius":Road.BUILDING_RADIUS})
 	for car in cars.values():
 		obstacles.append({"center":car.position,"radius":Road.CAR_RADIUS})
 	for obstacle in obstacles:

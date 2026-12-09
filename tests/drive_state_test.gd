@@ -139,5 +139,17 @@ func _initialize() -> void:
 	check(bcar.get("pothole_hits",0)==1 and bcar.damage>0.0,"pothole damages once per crossing")
 	check(bump.snapshot()[0].get("pothole_hits",0)==1,"pothole count replicated in snapshot")
 	check(bump.segment_distance(hole+Vector3(0,0,10),hole-Vector3(0,0,10),hole)<0.01,"sweep detects high-speed crossing")
+	var building_drive := Drive.new()
+	var building: Vector3 = Drive.BUILDINGS[0]
+	var start := building+Vector3(0,0,6)
+	building_drive.cars[0].position = building+Vector3(0,0,-6)
+	building_drive.cars[0].speed = 12.0
+	building_drive.resolve_road_contact(building_drive.cars[0],start)
+	check(building_drive.cars[0].position==start,"swept building contact blocks crossing")
+	check(building_drive.cars[0].damage>0.0,"building impact causes damage")
+	building_drive.cars[0].position = start+Vector3(0,0,1)
+	building_drive.cars[0].speed = -3.0
+	building_drive.resolve_road_contact(building_drive.cars[0],start)
+	check(building_drive.cars[0].position==start+Vector3(0,0,1),"reverse away from building allowed")
 	print("drive state failures: ",failures)
 	quit(0 if failures == 0 else 1)

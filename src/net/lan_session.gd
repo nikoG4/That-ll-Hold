@@ -227,3 +227,21 @@ func _seat_intent(peer: int, team: int, seat: int) -> void:
 func receive_avatars(value: Dictionary) -> void:
 	latest_avatars = value.duplicate(true)
 	avatars_changed.emit(latest_avatars.duplicate(true))
+
+func repair_local(recover: bool) -> void:
+	if not multiplayer.has_multiplayer_peer():
+		return
+	if multiplayer.is_server():
+		_repair_intent(1,recover)
+	else:
+		request_repair.rpc_id(1,recover)
+
+@rpc("any_peer","call_remote","reliable")
+func request_repair(recover: bool) -> void:
+	if multiplayer.is_server():
+		_repair_intent(multiplayer.get_remote_sender_id(),recover)
+
+func _repair_intent(peer: int, recover: bool) -> bool:
+	if not state.players.has(peer) or not avatars.avatars.has(peer):
+		return false
+	return drive.repair(state.players[peer].team,avatars.avatars[peer],recover)

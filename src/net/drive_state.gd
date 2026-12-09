@@ -7,6 +7,32 @@ var cars: Dictionary = {
 	1: {"position": Vector3(4,0,3), "yaw": 0.0, "speed": 0.0, "impacts": 0, "impact_speed": 0.0, "damage": 0.0, "bumper_attached": true, "bumper_position": Vector3.ZERO, "bumper_velocity": Vector3.ZERO}
 }
 var intents: Dictionary = {}
+const REPAIR_RANGE := 2.8
+const PATCH_DURATION := 18.0
+var supplies: Dictionary = {0:3,1:3}
+
+# The host supplies avatar identity, team and position; never trust client coordinates.
+func repair(team: int, avatar: Dictionary, recover: bool) -> bool:
+	if not cars.has(team) or avatar.get("team",-1)!=team or avatar.get("seat",0)!=-1:
+		return false
+	var car: Dictionary = cars[team]
+	var position: Vector3 = avatar.position
+	if absf(car.speed)>0.5:
+		return false
+	var mount: Vector3 = car.position+Vector3(0,0,-1.9).rotated(Vector3.UP,car.yaw)
+	if position.distance_to(mount)>REPAIR_RANGE:
+		return false
+	if recover:
+		if car.bumper_attached or position.distance_to(car.bumper_position)>REPAIR_RANGE or car.bumper_velocity.length()>0.5:
+			return false
+		car.bumper_attached = true
+		car.bumper_velocity = Vector3.ZERO
+		return true
+	if not car.bumper_attached or car.damage<=0.0 or supplies[team]<=0 or car.get("patch_ttl",0.0)>0.0:
+		return false
+	supplies[team] -= 1
+	car.patch_ttl = PATCH_DURATION
+	return true
 func submit(peer: int, throttle: float, steer: float, drivers: Dictionary) -> bool:
 	if not is_finite(throttle) or not is_finite(steer) or peer <= 0:
 		return false
@@ -31,7 +57,9 @@ func tick(delta: float, drivers: Dictionary) -> void:
 				steer = intent.steer
 			else:
 				intents.erase(team)
-		var factor := 1.0-clampf(float(car.damage)/100.0,0.0,0.65)
+		car.patch_ttl = maxf(0.0,float(car.get("patch_ttl",0.0))-delta)
+		var effective_damage := maxf(0.0,float(car.damage)-(35.0 if car.patch_ttl>0.0 else 0.0))
+		var factor := 1.0-clampf(effective_damage/100.0,0.0,0.65)
 		car.speed = move_toward(float(car.speed), throttle * (13.0 if throttle >= 0 else 5.0)*factor, 7.0 * delta)
 		if not car.bumper_attached:
 			var velocity: Vector3 = car.bumper_velocity
@@ -56,7 +84,10 @@ func tick(delta: float, drivers: Dictionary) -> void:
 	resolve_car_contact(previous)
 
 func snapshot() -> Dictionary:
-	return cars.duplicate(true)
+	var result := cars.duplicate(true)
+	for team in result:
+		result[team].repair_supplies = supplies[team]
+	return result
 
 func resolve_car_contact(previous: Dictionary) -> void:
 	# Conservative circle collision on the ground plane. Sweep relative motion
@@ -95,6 +126,7 @@ func resolve_car_contact(previous: Dictionary) -> void:
 
 func apply_damage(car: Dictionary, closing: float, outward: Vector3) -> void:
 	car.damage = minf(100.0,float(car.damage)+closing*3.0)
+	car.patch_ttl = 0.0
 	if car.bumper_attached and float(car.damage)>=25.0:
 		car.bumper_attached = false
 		var position: Vector3 = car.position

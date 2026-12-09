@@ -106,3 +106,8 @@
 - Previous SHA 53a57c1: Actions 48210312199 completed success, including seat-generation tests, side contact, ENet and eight-process suite, Windows exports. No new manual Windows validation.
 - Host impacts accumulate damage, reduce maximum drive speed and detach a bumper at 25 damage. Host integrates loose bumper gravity, ground friction and bounds; snapshots replicate position and attachment. LAN HUD shows damage; damaged cars use separable procedural mesh instead of intact imported mesh.
 - Added deterministic damage/settling tests and actual ENet snapshot replication test with host-injected damage (not a network-driven collision). New CI pending. No local Godot execution. No pickup, repair or loose-part collision yet. Next implement authoritative cooperative recovery/repair and repeat eight-process stress.
+
+## 2026-12-09 01:00 — shared bumper recovery and temporary patch
+- Baseline 38b03d7 Actions 48217608007 completed success: damage, ENet, eight independent processes and Windows exports. No new manual Windows run.
+- Host validates on-foot teammate, proximity to mount and settled loose part, stationary vehicle, shared stock and active patch. R recovers bumper; F consumes one of three squad supplies for an 18-second temporary damage mitigation; impact destroys patch. Visible patch and replicated stock/timer in HUD. No new assets.
+- Extended deterministic model and actual ENet RPC test with host-positioned fixture. New CI pending; not locally executed. No carried-part animation, repair recipes or two-person simultaneous requirement yet. Next validate CI and add delivery or repeated eight-player stress.

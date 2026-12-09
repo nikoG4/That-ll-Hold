@@ -80,6 +80,23 @@ func run_test() -> void:
 		host.drive.apply_damage(host.drive.cars[1],12.0,Vector3.RIGHT)
 		check(await wait_for(func(): return not client.latest_cars.get(1,{}).get("bumper_attached",true)), "detached bumper replicated over ENet")
 		check(float(client.latest_cars.get(1,{}).get("damage",0.0))>=36.0,"host damage replicated")
+		client.repair_local(false)
+		await create_timer(0.15).timeout
+		check(host.drive.supplies[1]==3,"seated client cannot repair")
+		client.seat_local(1,-1)
+		check(await wait_for(func(): return host.avatars.avatars[id].seat==-1),"repair worker exits")
+		# Deterministic fixture positions; actual recovery and patch use client RPC.
+		host.drive.intents.erase(1)
+		host.drive.cars[1].speed = 0.0
+		var mount: Vector3 = host.drive.cars[1].position+Vector3(0,0,-1.9).rotated(Vector3.UP,host.drive.cars[1].yaw)
+		host.avatars.avatars[id].position = mount
+		host.drive.cars[1].bumper_position = mount+Vector3(0,0.18,0)
+		host.drive.cars[1].bumper_velocity = Vector3.ZERO
+		client.repair_local(true)
+		check(await wait_for(func(): return client.latest_cars.get(1,{}).get("bumper_attached",false)),"recovery replicated over ENet")
+		client.repair_local(false)
+		check(await wait_for(func(): return client.latest_cars.get(1,{}).get("patch_ttl",0.0)>0.0),"patch replicated over ENet")
+		check(client.latest_cars[1].repair_supplies==2,"shared supplies replicated")
 		client.stop()
 		check(await wait_for(func(): return not host.state.players.has(id)), "disconnect observed")
 		check(host.state.drivers[1] == 0, "disconnect frees seat")
